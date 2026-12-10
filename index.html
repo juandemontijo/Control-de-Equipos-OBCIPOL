@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://raw.githubusercontent.com https://api.github.com; form-action 'self'; base-uri 'self'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://raw.githubusercontent.com https://api.github.com; form-action 'self'; base-uri 'self'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#e0300a">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -72,6 +72,8 @@ dialog::backdrop{background:rgba(20,20,30,.45)}
 .fh .ic{background:#f1f2f5;color:var(--texto)}
 .fc{padding:14px 16px 20px}
 .fc .img{width:100%;border-radius:16px;margin-bottom:12px}
+.fc .img img{image-rendering:auto;transition:filter .25s}
+.fc .img img.cargando{filter:blur(2px) saturate(.9)}
 .sec{margin:14px 0 4px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--gris2);font-weight:700}
 table.dt{width:100%;border-collapse:collapse;font-size:14px}
 table.dt td{padding:6px 0;border-bottom:1px solid #f0f1f4;vertical-align:top}
@@ -127,7 +129,7 @@ a.mapa{display:inline-flex;align-items:center;gap:6px;margin-top:8px;color:#fff;
 </header>
 <div class="menu oculto" id="menu" role="menu">
   <button id="mOlvidar" role="menuitem">Olvidar la clave en este equipo</button>
-  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.39.4 · solo lectura · datos cifrados</div>
+  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.40.0 · solo lectura · datos cifrados</div>
 </div>
 <main>
   <div id="msg"></div>

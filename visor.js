@@ -21,14 +21,31 @@ async function derivar(clave, sal, it) {
   return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: sal, iterations: it }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
 }
 class ClaveMala extends Error {}
-async function descifrar(sobre, llave) {
+async function descifrarBytes(sobre, llave) {
   if (!sobre || !sobre.datos || !sobre.iv) throw new Error('El archivo publicado no tiene el formato del visor.');
-  let gz;
-  try { gz = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(sobre.iv), additionalData: new TextEncoder().encode('obcipol-visor-v2|' + sobre.tipo) }, llave, b64(sobre.datos)); }
+  try { return await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(sobre.iv), additionalData: new TextEncoder().encode('obcipol-visor-v2|' + sobre.tipo) }, llave, b64(sobre.datos)); }
   catch (e) { throw new ClaveMala('La clave no abre los datos.'); }
+}
+async function descifrar(sobre, llave) {
+  const gz = await descifrarBytes(sobre, llave);
+  if (sobre.comp !== 'gzip') return gz;
   const flujo = new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'));
   return JSON.parse(await new Response(flujo).text());
 }
+// foto en alta definición de un equipo (se baja al abrir su ficha y se recuerda mientras el visor está abierto)
+const GRANDES = new Map();
+async function fotoGrande(archivo) {
+  if (GRANDES.has(archivo)) return GRANDES.get(archivo);
+  const p = (async () => {
+    const sobre = await bajar(archivo);
+    const jpg = await descifrarBytes(sobre, V.llave);
+    return URL.createObjectURL(new Blob([jpg], { type: 'image/jpeg' }));
+  })();
+  GRANDES.set(archivo, p);
+  p.catch(() => GRANDES.delete(archivo));
+  return p;
+}
+
 // commit exacto de la rama de datos: con él se baja la versión publicada y no una copia vieja del servidor de GitHub
 // (la dirección por rama la guarda unos minutos). Si la API no responde (límite de consultas), se usa la rama.
 let commitDatos = { sha: '', t: 0 };
@@ -237,6 +254,13 @@ function abrirFicha(id) {
   }
   if (e.notas) h += '<div class="sec">Notas</div><div style="white-space:pre-wrap">' + esc(e.notas) + '</div>';
   $('fCuerpo').innerHTML = h;
+  const grande = e.imagen === 'foto' && V.datos.grandes && V.datos.grandes[e.id];
+  if (grande) {
+    const img = $('fCuerpo').querySelector('.img img');
+    if (img) { img.classList.add('cargando'); img.alt = 'Cargando la foto en alta definición…'; }
+    fotoGrande(grande).then(u => { const i = $('fCuerpo').querySelector('.img img'); if (i && $('fTit').textContent === e.placa) { i.src = u; i.classList.remove('cargando'); i.alt = 'Foto de ' + e.placa; } })
+      .catch(() => { const i = $('fCuerpo').querySelector('.img img'); if (i) i.classList.remove('cargando'); });
+  }
   const dlg = $('ficha');
   if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
 }
