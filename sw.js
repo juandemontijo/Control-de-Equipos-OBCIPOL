@@ -1,0 +1,18 @@
+// Service worker del visor OBCIPOL 3.39.1: guarda la página para abrirla sin señal. Los datos de los equipos no
+// pasan por aquí (los guarda visor.js en su propia caché, después de leerlos de OneDrive con la sesión del usuario).
+'use strict';
+const CACHE = 'visor-pagina-3.39.1';
+const PAGINA = ['./', 'index.html', 'visor.js', 'ilustraciones.js', 'config.js', 'manifest.webmanifest', 'icono-180.png', 'icono-192.png', 'icono-512.png', 'icono-512-mascara.png', 'logo-obcipol.jpg', 'logo-ovalo.png'];
+self.addEventListener('install', ev => { ev.waitUntil(caches.open(CACHE).then(c => c.addAll(PAGINA)).then(() => self.skipWaiting())); });
+self.addEventListener('activate', ev => {
+  ev.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('visor-pagina-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+// primero la red (para tener siempre la última versión y config.js), y si no hay señal, lo guardado
+self.addEventListener('fetch', ev => {
+  const u = new URL(ev.request.url);
+  if (ev.request.method !== 'GET' || u.origin !== self.location.origin || u.pathname.indexOf('/__') >= 0) return;
+  ev.respondWith(fetch(ev.request).then(r => {
+    if (r.ok && !u.search) { const copia = r.clone(); caches.open(CACHE).then(c => c.put(ev.request, copia)); }
+    return r;
+  }).catch(() => caches.match(ev.request, { ignoreSearch: true }).then(r => r || caches.match('index.html'))));
+});

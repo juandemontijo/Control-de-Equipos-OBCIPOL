@@ -1,0 +1,256 @@
+// Visor de «Control de equipos» de OBCIPOL (solo lectura).
+// Baja de GitHub los archivos cifrados que publica el programa RegistroOBCIPOL (visor_flota.cifrado y
+// visor_fotos.cifrado) y los descifra en este equipo con la clave del visor (PBKDF2-SHA256 y AES-256-GCM, WebCrypto).
+// La clave no se guarda: se guarda la llave que sale de ella, como llave no exportable del navegador. No escribe nada.
+'use strict';
+const CFG = Object.assign({ repo: '', rama: 'datos-visor', datos: '' }, window.VISOR_CFG || {});
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const V = { datos: null, fotos: {}, fotosVer: '', sem: '', cargando: false, ultimaCarga: 0, llave: null, sal: '' };
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+// ------------------------------------------------------------------ llave guardada (IndexedDB, no exportable)
+function bd() {
+  return new Promise((ok, mal) => { const r = indexedDB.open('visor-obcipol', 1); r.onupgradeneeded = () => r.result.createObjectStore('llave'); r.onsuccess = () => ok(r.result); r.onerror = () => mal(r.error); });
+}
+async function bdLeer() { try { const d = await bd(); return await new Promise(ok => { const r = d.transaction('llave').objectStore('llave').get('l'); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); }); } catch (e) { return null; } }
+async function bdGuardar(v) { try { const d = await bd(); await new Promise(ok => { const t = d.transaction('llave', 'readwrite'); if (v) t.objectStore('llave').put(v, 'l'); else t.objectStore('llave').delete('l'); t.oncomplete = ok; t.onerror = ok; }); } catch (e) { /* sin IndexedDB */ } }
+
+async function derivar(clave, sal, it) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(clave), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: sal, iterations: it }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+}
+class ClaveMala extends Error {}
+async function descifrar(sobre, llave) {
+  if (!sobre || !sobre.datos || !sobre.iv) throw new Error('El archivo publicado no tiene el formato del visor.');
+  let gz;
+  try { gz = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(sobre.iv), additionalData: new TextEncoder().encode('obcipol-visor-v2|' + sobre.tipo) }, llave, b64(sobre.datos)); }
+  catch (e) { throw new ClaveMala('La clave no abre los datos.'); }
+  const flujo = new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return JSON.parse(await new Response(flujo).text());
+}
+async function bajar(nombre) {
+  const r = await fetch(CFG.datos + nombre + '?t=' + Date.now(), { cache: 'no-store' });
+  if (r.status === 404) { const e = new Error('Todavía no hay datos publicados. En el programa, active el visor en «Control de equipos» y pulse «Publicar ahora».'); e.sinDatos = true; throw e; }
+  if (!r.ok) throw new Error('No se pudieron bajar los datos (' + r.status + ').');
+  return r.json();
+}
+
+// ------------------------------------------------------------------ copia local (para abrir sin señal)
+async function guardarCopia(nombre, obj) {
+  try { const c = await caches.open('visor-datos'); await c.put(new Request('./__' + nombre), new Response(JSON.stringify(obj), { headers: { 'Content-Type': 'application/json' } })); } catch (e) { /* sin caché */ }
+}
+async function leerCopia(nombre) {
+  try { const c = await caches.open('visor-datos'); const r = await c.match(new Request('./__' + nombre)); return r ? r.json() : null; } catch (e) { return null; }
+}
+
+// ------------------------------------------------------------------ carga de los datos
+function mensaje(html, clase) { $('msg').innerHTML = html ? '<div class="aviso ' + (clase || '') + '">' + html + '</div>' : ''; }
+async function cargar(manual) {
+  if (V.cargando) return;
+  V.cargando = true; $('btnAct').classList.add('girando');
+  try {
+    const sobre = await bajar('visor_flota.cifrado');
+    if (!V.llave || V.sal !== sobre.sal) { V.pendiente = sobre; return pedirClave(V.llave ? 'La clave del visor cambió. Escriba la clave nueva.' : ''); }
+    const datos = await descifrar(sobre, V.llave);
+    if (!datos || !Array.isArray(datos.equipos)) throw new Error('Los datos publicados no tienen el formato del visor.');
+    if (datos.fotos && datos.fotos !== V.fotosVer) {
+      try { const sf = await bajar('visor_fotos.cifrado'); V.fotos = await descifrar(sf, V.llave) || {}; V.fotosVer = datos.fotos; guardarCopia('fotos', sf); guardarCopia('fotosVer', { v: V.fotosVer }); } catch (e) { /* sin fotos: quedan los dibujos */ }
+    }
+    if (!datos.fotos) { V.fotos = {}; V.fotosVer = ''; }
+    V.datos = datos; V.ultimaCarga = Date.now();
+    guardarCopia('datos', sobre);
+    mensaje('');
+    mostrarDatos();
+    if (manual) aviso('Datos actualizados');
+  } catch (e) {
+    if (e instanceof ClaveMala) { V.llave = null; await bdGuardar(null); return pedirClave('La clave guardada ya no abre los datos. Escriba la clave del visor.'); }
+    if (e instanceof TypeError) { // sin conexión
+      if (!V.datos) await recuperarCopia();
+      mensaje(V.datos ? 'Sin conexión: se muestran los últimos datos guardados en este equipo.' : 'Sin conexión a Internet.', 'av');
+      if (!V.datos && !V.llave) pedirClave();
+    } else { if (!V.datos && !V.llave) pedirClave(); mensaje(esc(e.message), e.sinDatos ? 'av' : 'err'); }
+  } finally { V.cargando = false; $('btnAct').classList.remove('girando'); }
+}
+async function recuperarCopia() {
+  if (!V.llave) return;
+  try {
+    const sd = await leerCopia('datos'), sf = await leerCopia('fotos'), fv = await leerCopia('fotosVer');
+    if (sf && fv) { V.fotos = await descifrar(sf, V.llave); V.fotosVer = fv.v; }
+    if (sd) { const d = await descifrar(sd, V.llave); if (d && Array.isArray(d.equipos)) { V.datos = d; mostrarDatos(); } }
+  } catch (e) { /* copia vieja o de otra clave */ }
+}
+let avisoT = 0;
+function aviso(t) { $('sub').textContent = t; clearTimeout(avisoT); avisoT = setTimeout(pintarSub, 2500); }
+
+// ------------------------------------------------------------------ pantallas
+function pedirClave(txt) {
+  $('vDatos').classList.add('oculto'); $('btnAct').classList.add('oculto'); $('btnMenu').classList.add('oculto');
+  $('vEntrada').classList.remove('oculto');
+  $('entradaTxt').textContent = txt || 'Escriba la clave del visor. Se pide una sola vez en este equipo.';
+  $('claveErr').textContent = '';
+  setTimeout(() => $('clave').focus(), 50);
+}
+async function entrarConClave(ev) {
+  if (ev) ev.preventDefault();
+  const clave = $('clave').value;
+  if (!clave) return;
+  const b = $('btnEntrar'); b.disabled = true; b.textContent = 'Abriendo…'; $('claveErr').textContent = '';
+  try {
+    const sobre = V.pendiente || await bajar('visor_flota.cifrado');
+    const llave = await derivar(clave, b64(sobre.sal), sobre.it || 600000);
+    await descifrar(sobre, llave);   // comprueba la clave
+    V.llave = llave; V.sal = sobre.sal; V.pendiente = null; V.fotosVer = '';
+    await bdGuardar({ llave, sal: sobre.sal });
+    $('clave').value = '';
+    await cargar();
+  } catch (e) {
+    $('claveErr').textContent = e instanceof ClaveMala ? 'Clave incorrecta.' : (e instanceof TypeError ? 'Sin conexión a Internet.' : e.message);
+  } finally { b.disabled = false; b.textContent = 'Abrir'; }
+}
+async function olvidarClave() {
+  V.llave = null; V.sal = ''; V.datos = null; V.fotos = {}; V.fotosVer = '';
+  await bdGuardar(null);
+  try { await caches.delete('visor-datos'); } catch (e) { /* sin caché */ }
+  pedirClave('Se olvidó la clave en este equipo. Para volver a ver los equipos, escríbala de nuevo.');
+}
+function mostrarDatos() {
+  $('vEntrada').classList.add('oculto'); $('vDatos').classList.remove('oculto');
+  $('btnAct').classList.remove('oculto'); $('btnMenu').classList.remove('oculto');
+  pintarSub(); pintar();
+}
+const fmtN = n => n == null ? '' : Number(n).toLocaleString('es-CO', { maximumFractionDigits: 0 });
+const fmtFH = s => { if (!s) return ''; const d = new Date(s); return isNaN(d) ? s : d.toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); };
+const fmtF = s => { if (!s) return ''; const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); return m ? m[3] + '/' + m[2] + '/' + m[1] : s; };
+function hace(horas) {
+  if (horas == null) return '';
+  if (horas < 1) return 'hace ' + Math.max(1, Math.round(horas * 60)) + ' min';
+  if (horas < 48) return 'hace ' + Math.round(horas) + ' h';
+  return 'hace ' + Math.round(horas / 24) + ' días';
+}
+function pintarSub() {
+  const d = V.datos; if (!d) return;
+  const min = (Date.now() - new Date(d.generado)) / 60000;
+  let t = 'Datos de ' + fmtFH(d.generado);
+  if (min > Math.max(30, (d.cadaMin || 5) * 4)) t += ' · el programa no ha publicado desde entonces';
+  $('sub').textContent = t;
+}
+const SEM_TXT = { rojo: 'Rojo', amarillo: 'Amarillo', verde: 'Verde', gris: 'Sin datos' };
+function pintarResumen() {
+  const r = V.datos.resumen || {};
+  $('res').innerHTML =
+    '<div class="tarj"><h3>Operativos</h3><div class="n">' + fmtN(r.operativos) + '</div><div class="md" style="color:var(--gris);font-size:12.5px;margin-top:4px">de ' + fmtN(r.total) + ' equipos</div></div>' +
+    '<div class="tarj"><h3>Mantenimiento</h3><div class="chips"><span class="chip"><i class="pt rojo"></i>' + fmtN(r.mtoRojo) + '</span><span class="chip"><i class="pt amarillo"></i>' + fmtN(r.mtoAmarillo) + '</span><span class="chip"><i class="pt verde"></i>' + fmtN(r.mtoVerde) + '</span></div></div>' +
+    '<div class="tarj"><h3>Documentos</h3><div class="chips"><span class="chip"><i class="pt rojo"></i>' + fmtN(r.docRojo) + '</span><span class="chip"><i class="pt amarillo"></i>' + fmtN(r.docAmarillo) + '</span><span class="chip"><i class="pt verde"></i>' + fmtN(r.docVerde) + '</span></div></div>';
+  $('fSem').innerHTML = [['', 'Todos'], ['rojo', 'Rojo'], ['amarillo', 'Amarillo'], ['verde', 'Verde'], ['gris', 'Sin datos']]
+    .map(([v, t]) => '<button class="chip' + (V.sem === v ? ' on' : '') + '" data-sem="' + v + '">' + (v ? '<i class="pt ' + v + '"></i>' : '') + t + '</button>').join('');
+}
+const SIT_TXT = { operativo: 'Operativo', inoperativo: 'Inoperativo', vendido: 'Vendido' };
+function textoMto(e) {
+  const u = e.unidad === 'h' ? 'h' : 'km', med = e.unidad === 'h' ? 'horómetro' : 'odómetro';
+  if (e.situacion !== 'operativo') return (SIT_TXT[e.situacion] || e.situacion) + ': sin seguimiento de mantenimiento';
+  if (!e.unidad || e.mtoMotivo === 'sin_control') return 'Sin control de mantenimiento';
+  if (e.mtoMotivo === 'sin_lectura') return 'Sin lectura: falta el ' + med + ' en el libro';
+  if (e.mtoMotivo === 'sin_programa') return 'Sin programar: el libro no trae el próximo mantenimiento';
+  if (e.faltan != null) return e.faltan < 0 ? 'Mantenimiento pasado por ' + fmtN(-e.faltan) + ' ' + u : e.faltan === 0 ? 'Le toca el mantenimiento ahora' : 'Faltan ' + fmtN(e.faltan) + ' ' + u + ' para el mantenimiento';
+  return 'Sin datos de mantenimiento';
+}
+function textoDocs(e) {
+  const ds = (e.docs || []).filter(d => d.dias != null).sort((a, b) => a.dias - b.dias);
+  if (!ds.length) return (e.docs || []).length ? 'Documentos sin fecha' : '';
+  const d = ds[0];
+  return d.nombre + (d.dias < 0 ? ' vencido hace ' + (-d.dias) + ' días' : d.dias === 0 ? ' vence hoy' : ' vence en ' + d.dias + ' días');
+}
+function imagenEq(e) {
+  if (e.imagen === 'foto' && V.fotos[e.id]) return '<img src="' + esc(V.fotos[e.id]) + '" alt="" loading="lazy" decoding="async">';
+  let id = 'generico';
+  try { id = flIlusId(e); } catch (x) { /* dibujo genérico */ }
+  return flImgIlus(id);
+}
+function textoBusqueda(e) { return norm([e.placa, e.tipo, e.marca, e.modelo, e.serie, e.registro, e.alias, e.base, e.anio].join(' ')); }
+function filtrados() {
+  const q = norm($('q').value), cat = $('fCat').value, sit = $('fSit').value;
+  return V.datos.equipos.filter(e => (!cat || e.categoria === cat) && (!sit || e.situacion === sit) && (!V.sem || e.semaforo === V.sem) && (!q || textoBusqueda(e).indexOf(q) >= 0));
+}
+const RANGO = { rojo: 0, amarillo: 1, gris: 2, verde: 3 };
+function pintar() {
+  if (!V.datos) return;
+  pintarResumen();
+  const l = filtrados().sort((a, b) => (RANGO[a.semaforo] ?? 4) - (RANGO[b.semaforo] ?? 4) || String(a.placa).localeCompare(String(b.placa)));
+  $('cuantos').textContent = l.length + (l.length === 1 ? ' equipo' : ' equipos');
+  $('lista').innerHTML = l.length ? l.map(e => {
+    const ub = e.ubic ? esc(e.ubic.texto) + (e.ubic.horas != null ? ' · ' + hace(e.ubic.horas) : '') : '';
+    const dt = textoDocs(e);
+    return '<button class="eq' + (e.situacion !== 'operativo' ? ' fuera' : '') + '" data-id="' + esc(e.id) + '">' +
+      '<div class="img">' + imagenEq(e) + '</div><div style="min-width:0">' +
+      '<div class="pl"><i class="pt ' + esc(e.semaforo) + '" title="' + esc(SEM_TXT[e.semaforo] || '') + '"></i>' + esc(e.placa) + '</div>' +
+      '<div class="md">' + esc([e.tipo, [e.marca, e.modelo].filter(Boolean).join(' '), e.anio].filter(Boolean).join(' · ')) + (e.situacion !== 'operativo' ? ' · <b>' + esc(SIT_TXT[e.situacion] || e.situacion) + '</b>' : '') + '</div>' +
+      '<div class="ln"><i class="pt ' + esc(e.mto) + '"></i><span>' + esc(textoMto(e)) + '</span></div>' +
+      (dt ? '<div class="ln"><i class="pt ' + esc(e.docEstado) + '"></i><span>' + esc(dt) + '</span></div>' : '') +
+      (ub ? '<div class="ub">📍 ' + ub + '</div>' : '') + '</div></button>';
+  }).join('') : '<div class="vacio">Ningún equipo coincide con la búsqueda.</div>';
+}
+function fila(k, v) { return v === '' || v == null ? '' : '<tr><td>' + esc(k) + '</td><td>' + v + '</td></tr>'; }
+function abrirFicha(id) {
+  const e = V.datos.equipos.find(x => x.id === id); if (!e) return;
+  const u = e.unidad === 'h' ? 'h' : 'km';
+  $('fTit').textContent = e.placa;
+  let h = '<div class="img">' + imagenEq(e) + '</div>';
+  h += '<table class="dt">' + fila('Tipo', esc(e.tipo)) + fila('Marca y modelo', esc([e.marca, e.modelo].filter(Boolean).join(' '))) + fila('Año', esc(e.anio)) +
+    fila('Serie', esc(e.serie)) + fila('Registro', esc(e.registro)) + fila('Base', esc(e.base)) + fila('Situación', esc(SIT_TXT[e.situacion] || e.situacion)) + '</table>';
+  h += '<div class="sec">Mantenimiento</div><table class="dt">' +
+    fila('Estado', '<i class="pt ' + esc(e.mto) + '"></i> ' + esc(textoMto(e))) +
+    fila('Lectura', e.lectura != null ? esc(fmtN(e.lectura) + ' ' + u) + (e.lecturaFecha ? ' · ' + esc(fmtF(e.lecturaFecha)) : '') + (e.lecturaVieja ? ' <b>(lectura vieja)</b>' : '') : '') +
+    fila('Último mantenimiento', e.ultMto != null ? esc(fmtN(e.ultMto) + ' ' + u) + (e.ultMtoFecha ? ' · ' + esc(fmtF(e.ultMtoFecha)) : '') : '') +
+    fila('Próximo mantenimiento', e.proxMto != null ? esc(fmtN(e.proxMto) + ' ' + u) + (e.proxCalculado ? ' (calculado)' : '') : '') +
+    fila('Fecha estimada', esc(fmtF(e.estimadoFecha))) + fila('Último PM', esc(e.ultPm)) + fila('Próximo PM', esc(e.proxPm)) + '</table>';
+  if (e.revisar) h += '<div class="aviso av" style="margin-top:8px">' + esc(e.revisar) + '</div>';
+  if ((e.docs || []).length) {
+    h += '<div class="sec">Documentos</div><table class="dt">' + e.docs.map(d => fila(d.nombre, '<i class="pt ' + esc(d.estado) + '"></i> ' + (d.vence ? esc(fmtF(d.vence)) : 'sin fecha') +
+      (d.dias != null ? ' · ' + (d.dias < 0 ? 'vencido hace ' + (-d.dias) + ' días' : 'faltan ' + d.dias + ' días') : ''))).join('') + '</table>';
+  }
+  if (e.ubic || e.ubicManual) {
+    const ub = e.ubic || {};
+    h += '<div class="sec">Ubicación</div><table class="dt">' + fila('Lugar', esc(ub.texto || e.ubicManual)) +
+      fila('Reportada', esc(fmtFH(ub.fecha)) + (ub.horas != null ? ' (' + esc(hace(ub.horas)) + ')' : '')) +
+      fila('Fuente', esc({ api: 'GPS (consulta directa)', hoja: 'GPS (hoja del libro)', libro: 'Libro de control', manual: 'Escrita a mano' }[ub.fuente] || ub.fuente || '')) +
+      fila('Velocidad', ub.velocidad != null ? esc(fmtN(ub.velocidad) + ' km/h') : '') +
+      fila('Encendido', ub.ignicion != null ? (ub.ignicion ? 'Encendido' : 'Apagado') : '') +
+      fila('Odómetro GPS', ub.odometro != null ? esc(fmtN(ub.odometro) + ' km') : '') + fila('Horómetro GPS', ub.horometro != null ? esc(fmtN(ub.horometro) + ' h') : '') +
+      fila('Último evento', esc(ub.evento)) + '</table>';
+    if (ub.lat != null && ub.lon != null) h += '<a class="mapa" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(ub.lat + ',' + ub.lon) + '">Ver en el mapa</a>';
+  }
+  if (e.notas) h += '<div class="sec">Notas</div><div style="white-space:pre-wrap">' + esc(e.notas) + '</div>';
+  $('fCuerpo').innerHTML = h;
+  const dlg = $('ficha');
+  if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+}
+
+// ------------------------------------------------------------------ menú y eventos
+function enlazar() {
+  $('formClave').addEventListener('submit', entrarConClave);
+  $('btnAct').onclick = () => cargar(true);
+  $('btnMenu').onclick = ev => { ev.stopPropagation(); $('menu').classList.toggle('oculto'); };
+  document.addEventListener('click', ev => { if (!$('menu').contains(ev.target)) $('menu').classList.add('oculto'); });
+  $('mOlvidar').onclick = () => { $('menu').classList.add('oculto'); olvidarClave(); };
+  $('q').addEventListener('input', pintar);
+  $('fCat').onchange = pintar; $('fSit').onchange = pintar;
+  $('fSem').addEventListener('click', ev => { const b = ev.target.closest('[data-sem]'); if (!b) return; V.sem = b.dataset.sem; pintar(); });
+  $('lista').addEventListener('click', ev => { const b = ev.target.closest('[data-id]'); if (b) abrirFicha(b.dataset.id); });
+  $('fCerrar').onclick = () => { const d = $('ficha'); if (d.close) d.close(); else d.removeAttribute('open'); };
+  $('ficha').addEventListener('click', ev => { if (ev.target === $('ficha')) $('fCerrar').onclick(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && V.datos && Date.now() - V.ultimaCarga > 60000) cargar(); });
+  setInterval(() => { if (document.visibilityState === 'visible' && V.datos) cargar(); }, 120000);
+  setInterval(pintarSub, 60000);
+}
+
+async function arrancar() {
+  enlazar();
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (!CFG.datos) { pedirClave(); mensaje('El visor no está configurado: falta la dirección de los datos en config.js.', 'err'); return; }
+  const g = await bdLeer();
+  if (g && g.llave) { V.llave = g.llave; V.sal = g.sal; await recuperarCopia(); }
+  if (!V.llave) pedirClave();
+  cargar();
+}
+arrancar();
