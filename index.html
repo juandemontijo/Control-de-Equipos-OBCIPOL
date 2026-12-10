@@ -65,12 +65,16 @@ button.chip.on{border-color:var(--rojo);color:var(--rojo);box-shadow:0 0 0 2px r
 .eq .ub{color:var(--gris);font-size:12.5px;margin-top:5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .vacio{text-align:center;color:var(--gris);padding:40px 10px}
 /* ficha */
-dialog{border:0;border-radius:20px;padding:0;width:min(640px,100vw - 20px);max-height:calc(100vh - 30px);box-shadow:0 20px 60px rgba(0,0,0,.3)}
+/* la ficha: la ventana no se desplaza (así sus cuatro esquinas quedan redondeadas); se desplaza solo su contenido */
+dialog{border:0;border-radius:20px;padding:0;width:min(640px,100vw - 20px);max-height:calc(100dvh - 30px);box-shadow:0 20px 60px rgba(0,0,0,.3);overflow:hidden}
+dialog[open]{display:flex;flex-direction:column}
 dialog::backdrop{background:rgba(20,20,30,.45)}
-.fh{position:sticky;top:0;background:#fff;display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--borde);z-index:1}
+.fh{flex:none;background:#fff;display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--borde)}
 .fh b{flex:1;font-size:19px}
 .fh .ic{background:#f1f2f5;color:var(--texto)}
-.fc{padding:14px 16px 20px}
+.fc{padding:14px 16px 20px;overflow-y:auto;flex:1 1 auto;min-height:0;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#c9ccd4 transparent}
+.fc::-webkit-scrollbar{width:8px}.fc::-webkit-scrollbar-track{background:transparent;margin:6px 0}
+.fc::-webkit-scrollbar-thumb{background:#c9ccd4;border-radius:8px;border:2px solid #fff}
 .fc .img{width:100%;border-radius:16px;margin-bottom:12px}
 .fc .img img{image-rendering:auto;transition:filter .25s}
 .fc .img img.cargando{filter:blur(2px) saturate(.9)}
@@ -129,7 +133,7 @@ a.mapa{display:inline-flex;align-items:center;gap:6px;margin-top:8px;color:#fff;
 </header>
 <div class="menu oculto" id="menu" role="menu">
   <button id="mOlvidar" role="menuitem">Olvidar la clave en este equipo</button>
-  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.40.0 · solo lectura · datos cifrados</div>
+  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.40.1 · solo lectura · datos cifrados</div>
 </div>
 <main>
   <div id="msg"></div>
