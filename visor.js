@@ -3,7 +3,7 @@
 // visor_fotos.cifrado) y los descifra en este equipo con la clave del visor (PBKDF2-SHA256 y AES-256-GCM, WebCrypto).
 // La clave no se guarda: se guarda la llave que sale de ella, como llave no exportable del navegador. No escribe nada.
 'use strict';
-const CFG = Object.assign({ repo: '', rama: 'datos-visor', datos: '' }, window.VISOR_CFG || {});
+const CFG = Object.assign({ repo: '', rama: 'datos-visor', datos: '', api: 'https://api.github.com' }, window.VISOR_CFG || {});
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const V = { datos: null, fotos: {}, fotosVer: '', sem: '', cargando: false, ultimaCarga: 0, llave: null, sal: '' };
@@ -29,8 +29,20 @@ async function descifrar(sobre, llave) {
   const flujo = new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'));
   return JSON.parse(await new Response(flujo).text());
 }
-async function bajar(nombre) {
-  const r = await fetch(CFG.datos + nombre + '?t=' + Date.now(), { cache: 'no-store' });
+// commit exacto de la rama de datos: con él se baja la versión publicada y no una copia vieja del servidor de GitHub
+// (la dirección por rama la guarda unos minutos). Si la API no responde (límite de consultas), se usa la rama.
+let commitDatos = { sha: '', t: 0 };
+async function commitActual(forzar) {
+  if (!forzar && commitDatos.sha && Date.now() - commitDatos.t < 60000) return commitDatos.sha;
+  try {
+    const r = await fetch(CFG.api + '/repos/' + CFG.repo + '/commits/' + encodeURIComponent(CFG.rama), { headers: { Accept: 'application/vnd.github.sha' }, cache: 'no-store' });
+    if (r.ok) { const s = (await r.text()).trim(); if (/^[0-9a-f]{40}$/.test(s)) { commitDatos = { sha: s, t: Date.now() }; return s; } }
+  } catch (e) { if (e instanceof TypeError && !navigator.onLine) throw e; }
+  return CFG.rama;
+}
+async function bajar(nombre, forzar) {
+  const ref = await commitActual(forzar);
+  const r = await fetch(CFG.datos + ref + '/' + nombre + (ref === CFG.rama ? '?t=' + Date.now() : ''), { cache: ref === CFG.rama ? 'no-store' : 'default' });
   if (r.status === 404) { const e = new Error('Todavía no hay datos publicados. En el programa, active el visor en «Control de equipos» y pulse «Publicar ahora».'); e.sinDatos = true; throw e; }
   if (!r.ok) throw new Error('No se pudieron bajar los datos (' + r.status + ').');
   return r.json();
@@ -50,7 +62,7 @@ async function cargar(manual) {
   if (V.cargando) return;
   V.cargando = true; $('btnAct').classList.add('girando');
   try {
-    const sobre = await bajar('visor_flota.cifrado');
+    const sobre = await bajar('visor_flota.cifrado', !!manual);
     if (!V.llave || V.sal !== sobre.sal) { V.pendiente = sobre; return pedirClave(V.llave ? 'La clave del visor cambió. Escriba la clave nueva.' : ''); }
     const datos = await descifrar(sobre, V.llave);
     if (!datos || !Array.isArray(datos.equipos)) throw new Error('Los datos publicados no tienen el formato del visor.');
@@ -93,11 +105,11 @@ function pedirClave(txt) {
 }
 async function entrarConClave(ev) {
   if (ev) ev.preventDefault();
-  const clave = $('clave').value;
+  const clave = $('clave').value.normalize('NFC');
   if (!clave) return;
   const b = $('btnEntrar'); b.disabled = true; b.textContent = 'Abriendo…'; $('claveErr').textContent = '';
   try {
-    const sobre = V.pendiente || await bajar('visor_flota.cifrado');
+    const sobre = await bajar('visor_flota.cifrado', true);
     const llave = await derivar(clave, b64(sobre.sal), sobre.it || 600000);
     await descifrar(sobre, llave);   // comprueba la clave
     V.llave = llave; V.sal = sobre.sal; V.pendiente = null; V.fotosVer = '';
@@ -131,7 +143,10 @@ function hace(horas) {
 function pintarSub() {
   const d = V.datos; if (!d) return;
   const min = (Date.now() - new Date(d.generado)) / 60000;
-  let t = 'Datos de ' + fmtFH(d.generado);
+  const g = new Date(d.generado), hoy = new Date();
+  const hora = g.toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' });
+  const dia = g.toDateString() === hoy.toDateString() ? 'hoy' : g.toLocaleDateString('es-CO', { day: 'numeric', month: 'short' });
+  let t = 'Última lectura: ' + (isNaN(g) ? '' : dia + ', ' + hora);
   if (min > Math.max(30, (d.cadaMin || 5) * 4)) t += ' · el programa no ha publicado desde entonces';
   $('sub').textContent = t;
 }
@@ -240,7 +255,7 @@ function enlazar() {
   $('fCerrar').onclick = () => { const d = $('ficha'); if (d.close) d.close(); else d.removeAttribute('open'); };
   $('ficha').addEventListener('click', ev => { if (ev.target === $('ficha')) $('fCerrar').onclick(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && V.datos && Date.now() - V.ultimaCarga > 60000) cargar(); });
-  setInterval(() => { if (document.visibilityState === 'visible' && V.datos) cargar(); }, 120000);
+  setInterval(() => { if (document.visibilityState === 'visible' && V.datos) cargar(); }, 180000);
   setInterval(pintarSub, 60000);
 }
 
