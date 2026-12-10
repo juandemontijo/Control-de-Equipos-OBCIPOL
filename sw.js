@@ -1,7 +1,7 @@
-// Service worker del visor OBCIPOL 3.39.3: guarda la página para abrirla sin señal. Los datos de los equipos no
+// Service worker del visor OBCIPOL 3.39.4: guarda la página para abrirla sin señal. Los datos de los equipos no
 // pasan por aquí (los guarda visor.js en su propia caché, después de leerlos de OneDrive con la sesión del usuario).
 'use strict';
-const CACHE = 'visor-pagina-3.39.3';
+const CACHE = 'visor-pagina-3.39.4';
 const PAGINA = ['./', 'index.html', 'visor.js', 'ilustraciones.js', 'config.js', 'manifest.webmanifest', 'icono-180.png', 'icono-192.png', 'icono-512.png', 'icono-512-mascara.png', 'logo-obcipol.jpg'];
 self.addEventListener('install', ev => { ev.waitUntil(caches.open(CACHE).then(c => c.addAll(PAGINA)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', ev => {
@@ -11,7 +11,8 @@ self.addEventListener('activate', ev => {
 self.addEventListener('fetch', ev => {
   const u = new URL(ev.request.url);
   if (ev.request.method !== 'GET' || u.origin !== self.location.origin || u.pathname.indexOf('/__') >= 0) return;
-  ev.respondWith(fetch(ev.request).then(r => {
+  // «no-cache»: siempre pregunta al servidor si hay una versión nueva (GitHub Pages deja guardar la página 10 minutos)
+  ev.respondWith(fetch(ev.request, { cache: 'no-cache' }).then(r => {
     if (r.ok && !u.search) { const copia = r.clone(); caches.open(CACHE).then(c => c.put(ev.request, copia)); }
     return r;
   }).catch(() => caches.match(ev.request, { ignoreSearch: true }).then(r => r || caches.match('index.html'))));

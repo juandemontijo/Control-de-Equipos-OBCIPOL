@@ -261,7 +261,7 @@ function enlazar() {
 
 async function arrancar() {
   enlazar();
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   if (!CFG.datos) { pedirClave(); mensaje('El visor no está configurado: falta la dirección de los datos en config.js.', 'err'); return; }
   const g = await bdLeer();
   if (g && g.llave) { V.llave = g.llave; V.sal = g.sal; await recuperarCopia(); }
