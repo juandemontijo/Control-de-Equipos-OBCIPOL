@@ -243,7 +243,7 @@ function abrirFicha(id) {
     fila('Serie', esc(e.serie)) + fila('Registro', esc(e.registro)) + fila('Base', esc(e.base)) + fila('Situación', esc(SIT_TXT[e.situacion] || e.situacion)) + '</table>';
   h += '<div class="sec">Mantenimiento</div><table class="dt">' +
     fila('Estado', '<i class="pt ' + esc(e.mto) + '"></i> ' + esc(textoMto(e))) +
-    fila('Lectura', e.lectura != null ? esc(fmtN(e.lectura) + ' ' + u) + (e.lecturaFecha ? ' · ' + esc(fmtF(e.lecturaFecha)) : '') + (e.lecturaVieja ? ' <b>(lectura vieja)</b>' : '') : '') +
+    fila('Lectura', e.lectura != null ? esc(fmtN(e.lectura) + ' ' + u) + (e.lecturaFecha ? ' · ' + esc(fmtF(e.lecturaFecha)) : '') + (e.lecturaGps ? ' · GPS' : '') + (e.lecturaVieja ? ' <b>(lectura vieja)</b>' : '') : '') +
     fila('Último mantenimiento', e.ultMto != null ? esc(fmtN(e.ultMto) + ' ' + u) + (e.ultMtoFecha ? ' · ' + esc(fmtF(e.ultMtoFecha)) : '') : '') +
     fila('Próximo mantenimiento', e.proxMto != null ? esc(fmtN(e.proxMto) + ' ' + u) + (e.proxCalculado ? ' (calculado)' : '') : '') +
     fila('Fecha estimada', esc(fmtF(e.estimadoFecha))) + fila('Último PM', esc(e.ultPm)) + fila('Próximo PM', esc(e.proxPm)) + '</table>';
@@ -259,7 +259,8 @@ function abrirFicha(id) {
       fila('Fuente', esc({ api: 'GPS (consulta directa)', hoja: 'GPS (hoja del libro)', libro: 'Libro de control', manual: 'Escrita a mano' }[ub.fuente] || ub.fuente || '')) +
       fila('Velocidad', ub.velocidad != null ? esc(fmtN(ub.velocidad) + ' km/h') : '') +
       fila('Encendido', ub.ignicion != null ? (ub.ignicion ? 'Encendido' : 'Apagado') : '') +
-      fila('Odómetro GPS', ub.odometro != null ? esc(fmtN(ub.odometro) + ' km') : '') + fila('Horómetro GPS', ub.horometro != null ? esc(fmtN(ub.horometro) + ' h') : '') +
+      fila('Odómetro GPS', ub.odometro != null && !(e.lecturaGps && e.unidad === 'km') ? esc(fmtN(ub.odometro) + ' km') : '') +
+      fila('Horómetro GPS', ub.horometro != null && !(e.lecturaGps && e.unidad === 'h') ? esc(fmtN(ub.horometro) + ' h') : '') +
       fila('Último evento', esc(ub.evento)) + '</table>';
     if (ub.lat != null && ub.lon != null) h += '<a class="mapa" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(ub.lat + ',' + ub.lon) + '">Ver en el mapa</a>';
   }
