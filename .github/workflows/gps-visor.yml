@@ -1,0 +1,47 @@
+# Escrita por RegistroOBCIPOL. Cada 10 minutos consulta el GPS (WideTech y ADMINSAT) y actualiza la ubicación de los
+# equipos en el visor, aunque el computador con el programa esté apagado. Necesita el secreto OBCIPOL_NUBE.
+name: GPS del visor OBCIPOL
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: gps-visor
+  cancel-in-progress: false
+jobs:
+  gps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Datos del visor
+        uses: actions/checkout@v4
+        with:
+          ref: datos-visor
+          path: datos
+          fetch-depth: 1
+      - name: Programa
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: prog
+          fetch-depth: 1
+          sparse-checkout: nube
+          sparse-checkout-cone-mode: false
+      - name: Consultar el GPS
+        env:
+          OBCIPOL_NUBE: ${{ secrets.OBCIPOL_NUBE }}
+        run: |
+          chmod +x prog/nube/gps-nube
+          prog/nube/gps-nube -gps-nube datos
+      - name: Publicar
+        run: |
+          cd datos
+          git config user.name "Visor OBCIPOL"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          base=$(git rev-parse HEAD)
+          git checkout -q --orphan nuevo
+          git add -A
+          git commit -q -m "GPS en la nube $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git push --force-with-lease=datos-visor:$base origin nuevo:datos-visor || echo "El programa publicó al mismo tiempo: queda para la próxima vuelta."
