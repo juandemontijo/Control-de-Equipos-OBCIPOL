@@ -87,13 +87,17 @@ async function cargar(manual) {
       try { const sf = await bajar('visor_fotos.cifrado'); V.fotos = await descifrar(sf, V.llave) || {}; V.fotosVer = datos.fotos; guardarCopia('fotos', sf); guardarCopia('fotosVer', { v: V.fotosVer }); } catch (e) { /* sin fotos: quedan los dibujos */ }
     }
     if (!datos.fotos) { V.fotos = {}; V.fotosVer = ''; }
-    V.datos = datos; V.ultimaCarga = Date.now();
+    V.datos = datos; V.ultimaCarga = Date.now(); V.reintentoClave = false;
     guardarCopia('datos', sobre);
     mensaje('');
     mostrarDatos();
     if (manual) aviso('Datos actualizados');
   } catch (e) {
-    if (e instanceof ClaveMala) { V.llave = null; await bdGuardar(null); return pedirClave('La clave guardada ya no abre los datos. Escriba la clave del visor.'); }
+    if (e instanceof ClaveMala) {
+      // antes de olvidar la clave, se vuelve a intentar con los datos recién bajados (pudo ser una falla pasajera)
+      if (!V.reintentoClave) { V.reintentoClave = true; V.cargando = false; return cargar(true); }
+      V.llave = null; await bdGuardar(null); return pedirClave('La clave guardada ya no abre los datos (¿se cambió en el programa?). Escriba la clave del visor.');
+    }
     if (e instanceof TypeError) { // sin conexión
       if (!V.datos) await recuperarCopia();
       mensaje(V.datos ? 'Sin conexión: se muestran los últimos datos guardados en este equipo.' : 'Sin conexión a Internet.', 'av');
@@ -116,7 +120,7 @@ function aviso(t) { $('sub').textContent = t; clearTimeout(avisoT); avisoT = set
 function pedirClave(txt) {
   $('vDatos').classList.add('oculto'); $('btnAct').classList.add('oculto'); $('btnMenu').classList.add('oculto');
   $('vEntrada').classList.remove('oculto');
-  $('entradaTxt').textContent = txt || 'Escriba la clave del visor. Se pide una sola vez en este equipo.';
+  $('entradaTxt').textContent = txt || 'Escriba la clave del visor. Este equipo la recuerda: no se vuelve a pedir cuando el visor se actualiza, solo si se cambia la clave en el programa.';
   $('claveErr').textContent = '';
   setTimeout(() => $('clave').focus(), 50);
 }
@@ -333,6 +337,7 @@ async function arrancar() {
   enlazar();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   if (!CFG.datos) { pedirClave(); mensaje('El visor no está configurado: falta la dirección de los datos en config.js.', 'err'); return; }
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* el navegador decide */ }
   const g = await bdLeer();
   if (g && g.llave) { V.llave = g.llave; V.sal = g.sal; await recuperarCopia(); }
   if (!V.llave) pedirClave();
