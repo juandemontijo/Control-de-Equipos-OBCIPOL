@@ -211,14 +211,47 @@ function imagenEq(e) {
   return flImgIlus(id);
 }
 function textoBusqueda(e) { return norm([e.placa, e.tipo, e.marca, e.modelo, e.serie, e.registro, e.alias, e.base, e.anio].join(' ')); }
+// tipo de equipo para clasificar: la misma clave para «Excavadora», «EXCAVADORA » o «excavadora»
+function tipoClave(e) { return norm(e.tipo || ''); }
+const PLURAL_ESP = { BULLDOZER: 'BULLDOZERS', MINICARGADOR: 'MINICARGADORES', TRACTOCAMION: 'TRACTOCAMIONES' };
+function plural(t) {
+  if (PLURAL_ESP[norm(t)]) return PLURAL_ESP[norm(t)];
+  const una = w => {
+    if (/[AEIOUÁÉÍÓÚ]$/.test(w)) return w + 'S';
+    if (/Z$/.test(w)) return w.slice(0, -1) + 'CES';
+    if (/[SX]$/.test(w)) return w;
+    return w.replace(/Á([NS])$/, 'A$1').replace(/É([NS])$/, 'E$1').replace(/Í([NS])$/, 'I$1').replace(/Ó([NS])$/, 'O$1').replace(/Ú([NS])$/, 'U$1') + 'ES';
+  };
+  // «BRAZO HIDRÁULICO» → «BRAZOS HIDRÁULICOS»; «CAMIÓN GRÚA» → «CAMIONES GRÚA»; nada después de «DE», «PARA» o «CON»
+  const p = String(t).trim().replace(/\s+/g, ' ').toUpperCase().split(' ');
+  for (let i = 0; i < p.length; i++) {
+    if (/^(DE|DEL|PARA|CON|EN|Y)$/.test(p[i])) break;
+    if (i > 0 && /^(GRUA|GRÚA|CISTERNA|TANQUE|PLUMA|TALLER|BOMBA)$/.test(p[i])) continue;
+    p[i] = una(p[i]);
+  }
+  return p.join(' ');
+}
+// la lista de tipos, con cuántos hay según los otros filtros
+function pintarTipos() {
+  const cat = $('fCat').value, sit = $('fSit').value, cuenta = {}, nombre = {};
+  for (const e of V.datos.equipos) {
+    const k = tipoClave(e); if (!k) continue;
+    nombre[k] = nombre[k] || e.tipo;
+    if ((!cat || e.categoria === cat) && (!sit || e.situacion === sit)) cuenta[k] = (cuenta[k] || 0) + 1;
+  }
+  const ks = Object.keys(cuenta).sort((a, b) => plural(nombre[a]).localeCompare(plural(nombre[b]), 'es'));
+  if (V.tipo && !cuenta[V.tipo]) V.tipo = '';
+  $('fTipo').innerHTML = '<option value="">Todos los tipos</option>' + ks.map(k => '<option value="' + esc(k) + '"' + (k === V.tipo ? ' selected' : '') + '>' + esc(plural(nombre[k])) + ' (' + cuenta[k] + ')</option>').join('');
+}
 function filtrados() {
-  const q = norm($('q').value), cat = $('fCat').value, sit = $('fSit').value;
-  return V.datos.equipos.filter(e => (!cat || e.categoria === cat) && (!sit || e.situacion === sit) && (!V.sem || e.semaforo === V.sem) && (!q || textoBusqueda(e).indexOf(q) >= 0));
+  const q = norm($('q').value), cat = $('fCat').value, sit = $('fSit').value, tipo = V.tipo || '';
+  return V.datos.equipos.filter(e => (!cat || e.categoria === cat) && (!sit || e.situacion === sit) && (!tipo || tipoClave(e) === tipo) && (!V.sem || e.semaforo === V.sem) && (!q || textoBusqueda(e).indexOf(q) >= 0));
 }
 const RANGO = { rojo: 0, amarillo: 1, gris: 2, verde: 3 };
 function pintar() {
   if (!V.datos) return;
   pintarResumen();
+  pintarTipos();
   const l = filtrados().sort((a, b) => (RANGO[a.semaforo] ?? 4) - (RANGO[b.semaforo] ?? 4) || String(a.placa).localeCompare(String(b.placa)));
   $('cuantos').textContent = l.length + (l.length === 1 ? ' equipo' : ' equipos');
   $('lista').innerHTML = l.length ? l.map(e => {
@@ -286,6 +319,7 @@ function enlazar() {
   $('mOlvidar').onclick = () => { $('menu').classList.add('oculto'); olvidarClave(); };
   $('q').addEventListener('input', pintar);
   $('fCat').onchange = pintar; $('fSit').onchange = pintar;
+  $('fTipo').onchange = () => { V.tipo = $('fTipo').value; pintar(); };
   $('fSem').addEventListener('click', ev => { const b = ev.target.closest('[data-sem]'); if (!b) return; V.sem = b.dataset.sem; pintar(); });
   $('lista').addEventListener('click', ev => { const b = ev.target.closest('[data-id]'); if (b) abrirFicha(b.dataset.id); });
   $('fCerrar').onclick = () => { const d = $('ficha'); if (d.close) d.close(); else d.removeAttribute('open'); };
