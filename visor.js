@@ -151,21 +151,32 @@ function mostrarDatos() {
 const fmtN = n => n == null ? '' : Number(n).toLocaleString('es-CO', { maximumFractionDigits: 0 });
 const fmtFH = s => { if (!s) return ''; const d = new Date(s); return isNaN(d) ? s : d.toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); };
 const fmtF = s => { if (!s) return ''; const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); return m ? m[3] + '/' + m[2] + '/' + m[1] : s; };
+// horas que tiene una ubicación, contadas desde su fecha (la tarea de la nube la cambia sin recalcular «horas»)
+function horasDe(ub) {
+  const t = ub && ub.fecha ? Date.parse(ub.fecha) : NaN;
+  if (!isNaN(t)) return Math.max(0, (Date.now() - t) / 3600000);
+  return ub ? ub.horas : null;
+}
 function hace(horas) {
   if (horas == null) return '';
   if (horas < 1) return 'hace ' + Math.max(1, Math.round(horas * 60)) + ' min';
   if (horas < 48) return 'hace ' + Math.round(horas) + ' h';
   return 'hace ' + Math.round(horas / 24) + ' días';
 }
+function cuando(iso) {
+  const g = new Date(iso), hoy = new Date();
+  if (isNaN(g)) return '';
+  const hora = g.toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' });
+  return (g.toDateString() === hoy.toDateString() ? 'hoy' : g.toLocaleDateString('es-CO', { day: 'numeric', month: 'short' })) + ', ' + hora;
+}
 function pintarSub() {
   const d = V.datos; if (!d) return;
+  const gps = d.gpsNube && Date.parse(d.gpsNube) > Date.parse(d.generado);
+  let t = 'Última lectura: ' + cuando(gps ? d.gpsNube : d.generado) + (gps ? ' (GPS)' : '');
   const min = (Date.now() - new Date(d.generado)) / 60000;
-  const g = new Date(d.generado), hoy = new Date();
-  const hora = g.toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' });
-  const dia = g.toDateString() === hoy.toDateString() ? 'hoy' : g.toLocaleDateString('es-CO', { day: 'numeric', month: 'short' });
-  let t = 'Última lectura: ' + (isNaN(g) ? '' : dia + ', ' + hora);
-  if (min > Math.max(30, (d.cadaMin || 5) * 4)) t += ' · el programa no ha publicado desde entonces';
+  if (min > Math.max(30, (d.cadaMin || 5) * 4) && !gps) t += ' · el programa no ha publicado desde entonces';
   $('sub').textContent = t;
+  $('sub').title = 'Datos del programa: ' + cuando(d.generado) + (d.gpsNube ? ' · GPS en la nube: ' + cuando(d.gpsNube) : '');
 }
 const SEM_TXT = { rojo: 'Rojo', amarillo: 'Amarillo', verde: 'Verde', gris: 'Sin datos' };
 function pintarResumen() {
@@ -211,7 +222,7 @@ function pintar() {
   const l = filtrados().sort((a, b) => (RANGO[a.semaforo] ?? 4) - (RANGO[b.semaforo] ?? 4) || String(a.placa).localeCompare(String(b.placa)));
   $('cuantos').textContent = l.length + (l.length === 1 ? ' equipo' : ' equipos');
   $('lista').innerHTML = l.length ? l.map(e => {
-    const ub = e.ubic ? esc(e.ubic.texto) + (e.ubic.horas != null ? ' · ' + hace(e.ubic.horas) : '') : '';
+    const ub = e.ubic ? esc(e.ubic.texto) + (horasDe(e.ubic) != null ? ' · ' + hace(horasDe(e.ubic)) : '') : '';
     const dt = textoDocs(e);
     return '<button class="eq' + (e.situacion !== 'operativo' ? ' fuera' : '') + '" data-id="' + esc(e.id) + '">' +
       '<div class="img">' + imagenEq(e) + '</div><div style="min-width:0">' +
@@ -244,7 +255,7 @@ function abrirFicha(id) {
   if (e.ubic || e.ubicManual) {
     const ub = e.ubic || {};
     h += '<div class="sec">Ubicación</div><table class="dt">' + fila('Lugar', esc(ub.texto || e.ubicManual)) +
-      fila('Reportada', esc(fmtFH(ub.fecha)) + (ub.horas != null ? ' (' + esc(hace(ub.horas)) + ')' : '')) +
+      fila('Reportada', esc(fmtFH(ub.fecha)) + (horasDe(ub) != null ? ' (' + esc(hace(horasDe(ub))) + ')' : '')) +
       fila('Fuente', esc({ api: 'GPS (consulta directa)', hoja: 'GPS (hoja del libro)', libro: 'Libro de control', manual: 'Escrita a mano' }[ub.fuente] || ub.fuente || '')) +
       fila('Velocidad', ub.velocidad != null ? esc(fmtN(ub.velocidad) + ' km/h') : '') +
       fila('Encendido', ub.ignicion != null ? (ub.ignicion ? 'Encendido' : 'Apagado') : '') +
