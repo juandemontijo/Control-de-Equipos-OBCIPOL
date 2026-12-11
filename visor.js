@@ -180,11 +180,11 @@ function pintarSub() {
 }
 const SEM_TXT = { rojo: 'Rojo', amarillo: 'Amarillo', verde: 'Verde', gris: 'Sin datos' };
 function pintarResumen() {
-  const r = V.datos.resumen || {};
+  const r = V.datos.resumen || {}, oc = V.datos.ocultar || [];
   $('res').innerHTML =
     '<div class="tarj"><h3>Operativos</h3><div class="n">' + fmtN(r.operativos) + '</div><div class="md" style="color:var(--gris);font-size:12.5px;margin-top:4px">de ' + fmtN(r.total) + ' equipos</div></div>' +
-    '<div class="tarj"><h3>Mantenimiento</h3><div class="chips"><span class="chip"><i class="pt rojo"></i>' + fmtN(r.mtoRojo) + '</span><span class="chip"><i class="pt amarillo"></i>' + fmtN(r.mtoAmarillo) + '</span><span class="chip"><i class="pt verde"></i>' + fmtN(r.mtoVerde) + '</span></div></div>' +
-    '<div class="tarj"><h3>Documentos</h3><div class="chips"><span class="chip"><i class="pt rojo"></i>' + fmtN(r.docRojo) + '</span><span class="chip"><i class="pt amarillo"></i>' + fmtN(r.docAmarillo) + '</span><span class="chip"><i class="pt verde"></i>' + fmtN(r.docVerde) + '</span></div></div>';
+    (oc.includes('estadoMto') ? '' : '<div class="tarj"><h3>Mantenimiento</h3><div class="chips"><span class="chip"><i class="pt rojo"></i>' + fmtN(r.mtoRojo) + '</span><span class="chip"><i class="pt amarillo"></i>' + fmtN(r.mtoAmarillo) + '</span><span class="chip"><i class="pt verde"></i>' + fmtN(r.mtoVerde) + '</span></div></div>') +
+    (oc.includes('documentos') ? '' : '<div class="tarj"><h3>Documentos</h3><div class="chips"><span class="chip"><i class="pt rojo"></i>' + fmtN(r.docRojo) + '</span><span class="chip"><i class="pt amarillo"></i>' + fmtN(r.docAmarillo) + '</span><span class="chip"><i class="pt verde"></i>' + fmtN(r.docVerde) + '</span></div></div>');
   $('fSem').innerHTML = [['', 'Todos'], ['rojo', 'Rojo'], ['amarillo', 'Amarillo'], ['verde', 'Verde'], ['gris', 'Sin datos']]
     .map(([v, t]) => '<button class="chip' + (V.sem === v ? ' on' : '') + '" data-sem="' + v + '">' + (v ? '<i class="pt ' + v + '"></i>' : '') + t + '</button>').join('');
 }
@@ -228,7 +228,7 @@ function pintar() {
       '<div class="img">' + imagenEq(e) + '</div><div style="min-width:0">' +
       '<div class="pl"><i class="pt ' + esc(e.semaforo) + '" title="' + esc(SEM_TXT[e.semaforo] || '') + '"></i>' + esc(e.placa) + '</div>' +
       '<div class="md">' + esc([e.tipo, [e.marca, e.modelo].filter(Boolean).join(' '), e.anio].filter(Boolean).join(' · ')) + (e.situacion !== 'operativo' ? ' · <b>' + esc(SIT_TXT[e.situacion] || e.situacion) + '</b>' : '') + '</div>' +
-      '<div class="ln"><i class="pt ' + esc(e.mto) + '"></i><span>' + esc(textoMto(e)) + '</span></div>' +
+      (e.mtoOculto ? '' : '<div class="ln"><i class="pt ' + esc(e.mto) + '"></i><span>' + esc(textoMto(e)) + '</span></div>') +
       (dt ? '<div class="ln"><i class="pt ' + esc(e.docEstado) + '"></i><span>' + esc(dt) + '</span></div>' : '') +
       (ub ? '<div class="ub">📍 ' + ub + '</div>' : '') + '</div></button>';
   }).join('') : '<div class="vacio">Ningún equipo coincide con la búsqueda.</div>';
@@ -241,12 +241,12 @@ function abrirFicha(id) {
   let h = '<div class="img">' + imagenEq(e) + '</div>';
   h += '<table class="dt">' + fila('Tipo', esc(e.tipo)) + fila('Marca y modelo', esc([e.marca, e.modelo].filter(Boolean).join(' '))) + fila('Año', esc(e.anio)) +
     fila('Serie', esc(e.serie)) + fila('Registro', esc(e.registro)) + fila('Base', esc(e.base)) + fila('Situación', esc(SIT_TXT[e.situacion] || e.situacion)) + '</table>';
-  h += '<div class="sec">Mantenimiento</div><table class="dt">' +
-    fila('Estado', '<i class="pt ' + esc(e.mto) + '"></i> ' + esc(textoMto(e))) +
+  const filasMto = (e.mtoOculto ? '' : fila('Estado', '<i class="pt ' + esc(e.mto) + '"></i> ' + esc(textoMto(e)))) +
     fila('Lectura', e.lectura != null ? esc(fmtN(e.lectura) + ' ' + u) + (e.lecturaFecha ? ' · ' + esc(fmtF(e.lecturaFecha)) : '') + (e.lecturaGps ? ' · GPS' : '') + (e.lecturaVieja ? ' <b>(lectura vieja)</b>' : '') : '') +
     fila('Último mantenimiento', e.ultMto != null ? esc(fmtN(e.ultMto) + ' ' + u) + (e.ultMtoFecha ? ' · ' + esc(fmtF(e.ultMtoFecha)) : '') : '') +
     fila('Próximo mantenimiento', e.proxMto != null ? esc(fmtN(e.proxMto) + ' ' + u) + (e.proxCalculado ? ' (calculado)' : '') : '') +
-    fila('Fecha estimada', esc(fmtF(e.estimadoFecha))) + fila('Último PM', esc(e.ultPm)) + fila('Próximo PM', esc(e.proxPm)) + '</table>';
+    fila('Fecha estimada', esc(fmtF(e.estimadoFecha))) + fila('Último PM', esc(e.ultPm)) + fila('Próximo PM', esc(e.proxPm));
+  if (filasMto) h += '<div class="sec">Mantenimiento</div><table class="dt">' + filasMto + '</table>';
   if (e.revisar) h += '<div class="aviso av" style="margin-top:8px">' + esc(e.revisar) + '</div>';
   if ((e.docs || []).length) {
     h += '<div class="sec">Documentos</div><table class="dt">' + e.docs.map(d => fila(d.nombre, '<i class="pt ' + esc(d.estado) + '"></i> ' + (d.vence ? esc(fmtF(d.vence)) : 'sin fecha') +
