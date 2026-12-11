@@ -291,7 +291,7 @@ function enlazar() {
   $('fCerrar').onclick = () => { const d = $('ficha'); if (d.close) d.close(); else d.removeAttribute('open'); };
   $('ficha').addEventListener('click', ev => { if (ev.target === $('ficha')) $('fCerrar').onclick(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && V.datos && Date.now() - V.ultimaCarga > 60000) cargar(); });
-  setInterval(() => { if (document.visibilityState === 'visible' && V.datos) cargar(); }, 180000);
+  setInterval(() => { if (document.visibilityState === 'visible' && V.datos) cargar(); }, 120000);
   setInterval(pintarSub, 60000);
 }
 

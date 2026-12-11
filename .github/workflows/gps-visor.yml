@@ -1,9 +1,10 @@
-# Escrita por RegistroOBCIPOL. Cada 10 minutos consulta el GPS (WideTech y ADMINSAT) y actualiza la ubicación de los
-# equipos en el visor, aunque el computador con el programa esté apagado. Necesita el secreto OBCIPOL_NUBE.
+# Escrita por RegistroOBCIPOL. Cada 2 minutos consulta el GPS (WideTech y ADMINSAT) y actualiza la ubicación y la
+# lectura de los equipos en el visor, aunque el computador con el programa esté apagado. Necesita el secreto OBCIPOL_NUBE.
+# GitHub no programa tareas más seguido que cada 5 minutos: cada ejecución da 3 vueltas, una cada 2 minutos.
 name: GPS del visor OBCIPOL
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '*/5 * * * *'
   workflow_dispatch:
 permissions:
   contents: write
@@ -13,7 +14,7 @@ concurrency:
 jobs:
   gps:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 12
     steps:
       - name: Datos del visor
         uses: actions/checkout@v4
@@ -29,19 +30,35 @@ jobs:
           fetch-depth: 1
           sparse-checkout: nube
           sparse-checkout-cone-mode: false
-      - name: Consultar el GPS
+      - name: Consultar el GPS y publicar
         env:
           OBCIPOL_NUBE: ${{ secrets.OBCIPOL_NUBE }}
         run: |
           chmod +x prog/nube/gps-nube
-          prog/nube/gps-nube -gps-nube datos
-      - name: Publicar
-        run: |
           cd datos
           git config user.name "Visor OBCIPOL"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          base=$(git rev-parse HEAD)
-          git checkout -q --orphan nuevo
-          git add -A
-          git commit -q -m "GPS en la nube $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          git push --force-with-lease=datos-visor:$base origin nuevo:datos-visor || echo "El programa publicó al mismo tiempo: queda para la próxima vuelta."
+          vueltas=${VUELTAS:-3}; pausa=${PAUSA:-120}; fallos=0
+          for i in $(seq 1 $vueltas); do
+            inicio=$(date +%s)
+            echo "--- vuelta $i ($(date -u +%H:%M:%S) UTC)"
+            if [ $i -gt 1 ]; then
+              git fetch -q --depth 1 origin datos-visor
+              git checkout -q --force --detach FETCH_HEAD
+              git clean -fdq
+            fi
+            base=$(git rev-parse HEAD)
+            if ../prog/nube/gps-nube -gps-nube .; then
+              git checkout -q --orphan "vuelta$i"
+              git add -A
+              git commit -q -m "GPS en la nube $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+              git push -q --force-with-lease=refs/heads/datos-visor:$base origin HEAD:refs/heads/datos-visor || echo "El programa publicó al mismo tiempo: queda para la próxima vuelta."
+            else
+              fallos=$((fallos+1))
+            fi
+            if [ $i -lt $vueltas ]; then
+              espera=$((pausa - ($(date +%s) - inicio)))
+              if [ $espera -gt 0 ]; then sleep $espera; fi
+            fi
+          done
+          if [ $fallos -eq $vueltas ]; then exit 1; fi
