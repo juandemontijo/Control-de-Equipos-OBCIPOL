@@ -120,7 +120,8 @@ function aviso(t) { $('sub').textContent = t; clearTimeout(avisoT); avisoT = set
 function pedirClave(txt) {
   $('vDatos').classList.add('oculto'); $('btnAct').classList.add('oculto'); $('btnMenu').classList.add('oculto');
   $('vEntrada').classList.remove('oculto');
-  $('entradaTxt').textContent = txt || 'Escriba la clave del visor. Este equipo la recuerda: no se vuelve a pedir cuando el visor se actualiza, solo si se cambia la clave en el programa.';
+  $('entradaTxt').textContent = txt || '';   // sin texto la primera vez; solo explica cuando la clave cambió o se olvidó
+  $('entradaTxt').hidden = !txt;
   $('claveErr').textContent = '';
   setTimeout(() => $('clave').focus(), 50);
 }
