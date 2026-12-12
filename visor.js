@@ -339,6 +339,10 @@ async function arrancar() {
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   if (!CFG.datos) { pedirClave(); mensaje('El visor no está configurado: falta la dirección de los datos en config.js.', 'err'); return; }
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* el navegador decide */ }
+  // la barra de arriba se vuelve vidrio esmerilado al bajar
+  const barra = document.querySelector('header.top');
+  const vidrio = () => barra.classList.toggle('vidrio', (window.scrollY || document.documentElement.scrollTop) > 6);
+  window.addEventListener('scroll', vidrio, { passive: true }); vidrio();
   const g = await bdLeer();
   if (g && g.llave) { V.llave = g.llave; V.sal = g.sal; await recuperarCopia(); }
   if (!V.llave) pedirClave();
