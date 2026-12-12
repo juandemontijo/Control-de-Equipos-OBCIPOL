@@ -66,7 +66,13 @@ button.chip.on{border-color:var(--rojo);color:var(--rojo);box-shadow:0 0 0 2px r
 .vacio{text-align:center;color:var(--gris);padding:40px 10px}
 /* ficha */
 /* la ficha: la ventana no se desplaza (así sus cuatro esquinas quedan redondeadas); se desplaza solo su contenido */
-dialog{border:0;border-radius:20px;padding:0;width:min(640px,100vw - 20px);max-height:calc(100dvh - 30px);box-shadow:0 20px 60px rgba(0,0,0,.3);overflow:hidden}
+/* la ficha queda dentro de la zona visible: debajo de la barra de estado del iPhone y encima de la barra de inicio */
+dialog{border:0;border-radius:20px;padding:0;width:min(640px,100vw - 20px);
+  top:calc(var(--sup) + 10px);bottom:calc(env(safe-area-inset-bottom,0px) + 10px);
+  max-height:calc(100vh - var(--sup) - env(safe-area-inset-bottom,0px) - 20px);
+  max-height:calc(100dvh - var(--sup) - env(safe-area-inset-bottom,0px) - 20px);
+  box-shadow:0 20px 60px rgba(0,0,0,.3);overflow:hidden}
+dialog .fh{position:sticky;top:0;z-index:2;flex:none}
 dialog[open]{display:flex;flex-direction:column}
 dialog::backdrop{background:rgba(20,20,30,.45)}
 .fh{flex:none;background:#fff;display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--borde)}
@@ -133,7 +139,7 @@ a.mapa{display:inline-flex;align-items:center;gap:6px;margin-top:8px;color:#fff;
 </header>
 <div class="menu oculto" id="menu" role="menu">
   <button id="mOlvidar" role="menuitem">Olvidar la clave en este equipo</button>
-  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.41.18 · solo lectura · datos cifrados</div>
+  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.41.19 · solo lectura · datos cifrados</div>
 </div>
 <main>
   <div id="msg"></div>
