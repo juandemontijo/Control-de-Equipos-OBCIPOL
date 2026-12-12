@@ -129,7 +129,11 @@ a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top
 @media (max-width:560px){main{padding:10px 10px 40px}.res{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.tarj{padding:8px}
   .tarj h3{font-size:10px;letter-spacing:.03em}.tarj .n{font-size:22px}.tarj .chips{gap:3px}.tarj .chip{padding:2px 6px;font-size:12px;gap:3px}
   .tarj .pt{width:8px;height:8px}.filtros select{flex:1 1 40%;min-width:0}.filtros input{flex-basis:100%}
-  #fSem{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}#fSem .chip{flex:none}}
+  /* semáforo: los cinco botones completos en una fila que ocupa el ancho (antes se desplazaba y quedaba cortado) */
+  #fSem{display:grid;grid-template-columns:repeat(5,auto);justify-content:space-between;gap:4px;overflow:visible}
+  #fSem .chip{justify-content:center;padding:6px 8px;font-size:12.5px;gap:4px;white-space:nowrap;min-width:0}
+  #fSem .chip .pt{width:8px;height:8px}}
+@media (max-width:379px){#fSem{grid-template-columns:repeat(3,1fr);justify-content:stretch}#fSem .chip{padding:6px 6px}}
 @media (max-width:420px){.eq{grid-template-columns:96px 1fr}.img{width:96px}.lista{grid-template-columns:1fr}}
 .il-c{fill:var(--c1,#F6B400)}
 .il-cst{stroke:var(--c1,#F6B400);fill:none;stroke-linecap:round;stroke-linejoin:round}
@@ -157,7 +161,7 @@ a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top
 </header>
 <div class="menu oculto" id="menu" role="menu">
   <button id="mOlvidar" role="menuitem">Olvidar la clave en este equipo</button>
-  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.42.0 · solo lectura · datos cifrados</div>
+  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.42.1 · solo lectura · datos cifrados</div>
 </div>
 <main>
   <div id="msg"></div>
