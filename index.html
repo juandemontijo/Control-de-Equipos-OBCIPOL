@@ -23,7 +23,7 @@ html{background:var(--fondo)}
 body{min-height:100vh;background:linear-gradient(180deg,#d63a1a 0,#e4593b calc(var(--sup) + 64px),#ef8f78 calc(var(--sup) + 170px),#f8c6b8 calc(var(--sup) + 290px),#fbe6df calc(var(--sup) + 410px),var(--fondo) calc(var(--sup) + 600px)) no-repeat,var(--fondo)}
 html,body{margin:0;color:var(--texto);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-text-size-adjust:100%}
 button,input,select{font:inherit;color:inherit}
-button{cursor:pointer}
+button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .oculto{display:none!important}
 header.top{position:sticky;top:0;z-index:5;background:transparent;color:#fff;padding:calc(12px + var(--sup)) 16px 12px;display:flex;align-items:center;gap:12px;
   transition:background .25s,box-shadow .25s,border-radius .25s,-webkit-backdrop-filter .25s,backdrop-filter .25s}
@@ -90,8 +90,11 @@ dialog::backdrop{background:rgba(70,40,35,.34);-webkit-backdrop-filter:blur(5px)
 .fh{flex:none;background:#fff;display:flex;align-items:center;gap:10px;padding:20px 20px 10px 22px}
 .fh b{flex:1;font-size:22px;font-weight:800;letter-spacing:-.01em}
 /* la X: círculo gris claro con una X negra y gruesa */
-.fh .ic{width:46px;height:46px;background:#eceef2;border:0;color:#111;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none}
-.fh .ic:active{background:#e0e3e8}
+/* la X: transparente, solo la X negra y gruesa; sin el anillo azul que el navegador le pone al abrir la ficha */
+.fh .ic{width:46px;height:46px;background:transparent;border:0;color:#111;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;outline:none;-webkit-tap-highlight-color:transparent}
+.fh .ic:active{background:rgba(0,0,0,.06)}
+.fh .ic:focus-visible{box-shadow:0 0 0 2px rgba(0,0,0,.25)}
+.fc:focus{outline:none}
 .fh .ic svg{width:20px;height:20px}
 .fc{padding:8px 20px 24px;overflow-y:auto;flex:1 1 auto;min-height:0;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#c9ccd4 transparent}
 .fc::-webkit-scrollbar{width:8px}.fc::-webkit-scrollbar-track{background:transparent;margin:6px 0}
@@ -154,7 +157,7 @@ a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top
 </header>
 <div class="menu oculto" id="menu" role="menu">
   <button id="mOlvidar" role="menuitem">Olvidar la clave en este equipo</button>
-  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.41.20 · solo lectura · datos cifrados</div>
+  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.42.0 · solo lectura · datos cifrados</div>
 </div>
 <main>
   <div id="msg"></div>
@@ -183,7 +186,7 @@ a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top
     <div class="lista" id="lista"></div>
   </section>
 </main>
-<dialog id="ficha"><div class="fh"><b id="fTit"></b><button class="ic" id="fCerrar" aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div><div class="fc" id="fCuerpo"></div></dialog>
+<dialog id="ficha"><div class="fh"><b id="fTit"></b><button class="ic" id="fCerrar" aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div><div class="fc" id="fCuerpo" tabindex="-1" autofocus></div></dialog>
 <script src="config.js"></script>
 <script src="ilustraciones.js"></script>
 <script src="visor.js"></script>
