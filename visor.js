@@ -300,6 +300,7 @@ function usoHtml(e) {
     '<div class="uso-c"><span>Promedio por día</span><b>' + (prom == null ? '—' : esc(fmtD(prom) + ' ' + u)) + '</b><small>30 días</small></div></div>' +
     '<div class="uso-l" id="usoLista">' + ult.map((d, i) => i < 14 ? fila2(d) : fila2(d).replace('<div class="r', '<div hidden class="r')).join('') + '</div>' +
     (ult.length > 14 ? '<button type="button" class="uso-mas">Ver los ' + ult.length + ' días registrados</button>' : '') +
+    (l.length < 2 ? '<div class="uso-nota"><b>El registro empezó ' + esc(fmtF(l[0].f)) + '.</b> Cada día se anota la primera y la última lectura del GPS; el valor de un día se completa cuando el equipo trabaja y el GPS reporta.</div>' : '') +
     '<div class="uso-nota">Según ' + (u === 'h' ? 'el horómetro' : 'el odómetro') + ' del GPS: última lectura del día menos la del cierre del día anterior. Se guardan ' + '120 días.</div>';
 }
 /* mantenimientos ejecutados (3.44.0): MM-F-33 y secciones de la bitácora MM-F-04, con el documento para abrirlo */
@@ -324,7 +325,7 @@ async function abrirDoc(boton) {
 }
 function histHtml(e) {
   const l = e.histMto || [];
-  if (!l.length && !e.bitacora) return '';
+  if (!l.length && !e.bitacora) return e.hist ? '<div class="sec">Mantenimientos ejecutados</div><div class="uso-nota">Todavía no hay mantenimientos registrados de este equipo. Aparecen aquí al guardar un formato MM-F-33 en el programa o al generar su bitácora MM-F-04.</div>' : '';
   const it = m => {
     const lin = String(m.detalle || '').split('\n').map(x => x.trim()).filter(Boolean);
     const corto = lin.slice(0, 5), resto = lin.slice(5);
