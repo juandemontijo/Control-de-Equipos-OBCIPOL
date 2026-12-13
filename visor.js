@@ -304,7 +304,7 @@ function usoHtml(e) {
     '<div class="uso-nota">Según ' + (u === 'h' ? 'el horómetro' : 'el odómetro') + ' del GPS: última lectura del día menos la del cierre del día anterior. Se guardan ' + '120 días.</div>';
 }
 /* mantenimientos ejecutados (3.44.0): MM-F-33 y secciones de la bitácora MM-F-04, con el documento para abrirlo */
-const MIME = { docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
+const MIME = { docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pdf: 'application/pdf' };
 const DOCS = new Map();
 async function abrirDoc(boton) {
   const archivo = boton.dataset.doc, nombre = boton.dataset.nom || 'documento';
@@ -333,7 +333,7 @@ function histHtml(e) {
       '<div class="hm-ti">' + esc(m.titulo) + (m.lectura ? ' · ' + esc(m.lectura) : '') + '</div>' + (m.lugar ? '<div class="hm-lu">' + esc(m.lugar) + '</div>' : '') +
       (corto.length ? '<div class="hm-d">' + corto.map(esc).join('<br>') + (resto.length ? '<span class="hm-mas" hidden><br>' + resto.map(esc).join('<br>') + '</span>' : '') + '</div>' : '') +
       '<div class="hm-acc">' + (resto.length ? '<button type="button" class="hm-b hm-tog">Ver todo</button>' : '') +
-      (m.doc ? '<button type="button" class="hm-b doc" data-doc="' + esc(m.doc) + '" data-nom="' + esc(m.docNom) + '">Ver el formato MM-F-33</button>' : '') + '</div></div>';
+      (m.doc ? '<button type="button" class="hm-b doc" data-doc="' + esc(m.doc) + '" data-nom="' + esc(m.docNom) + '">Ver el formato MM-F-33' + (/\.pdf$/i.test(m.docNom || '') ? ' (PDF)' : '') + '</button>' : '') + '</div></div>';
   };
   return '<div class="sec">Mantenimientos ejecutados</div>' +
     (e.bitacora ? '<button type="button" class="hm-bit" data-doc="' + esc(e.bitacora.doc) + '" data-nom="' + esc(e.bitacora.docNom) + '">Ver la bitácora (MM-F-04)</button>' : '') +
