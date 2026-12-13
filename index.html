@@ -104,7 +104,16 @@ dialog::backdrop{background:rgba(70,40,35,.34);-webkit-backdrop-filter:blur(5px)
 .fc .img img.cargando{filter:blur(2px) saturate(.9)}
 .sec{margin:14px 0 4px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--gris2);font-weight:700}
 table.dt{width:100%;border-collapse:collapse;font-size:14px}
-/* mantenimientos ejecutados */
+/* mantenimientos ejecutados: mosaicos compactos (icono + fecha), como accesos */
+.hm-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:10px;margin-top:8px}
+.hm-tile{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:6px;border:0;border-radius:18px;background:#f5f6f9;padding:12px 6px 10px;font:inherit;cursor:pointer;color:#1f2330;-webkit-tap-highlight-color:transparent;min-width:0}
+.hm-tile:active{background:#eceef2;transform:scale(.98)}
+.hm-tile .ico{width:52px;height:52px;border-radius:14px;display:flex;align-items:center;justify-content:center}
+.hm-tile .ico svg{width:34px;height:34px}
+.hm-tile.mm33 .ico{background:#e8f0fe;color:#1a56c4}.hm-tile.mm04 .ico{background:#e6f4ea;color:#137333}.hm-tile.pdf .ico{background:#fce8e6;color:#c5221f}
+.hm-tile b{font-size:13px;font-weight:700;white-space:nowrap}
+.hm-tile small{font-size:11.5px;color:#6b7180;white-space:nowrap}
+#formato{z-index:3}
 .hm-v{display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:'f t fl' 'ti ti fl';align-items:center;gap:4px 10px;width:100%;text-align:left;border:0;background:#f5f6f9;border-radius:16px;padding:12px 14px;font:inherit;font-size:14px;color:#1f2330;cursor:pointer}
 .hm-v:active{background:#eceef2}.hm-v .hm-f{grid-area:f}.hm-v .hm-t{grid-area:t}.hm-v .hm-ti{grid-area:ti;color:#4b5160;font-size:13.5px;margin:0;overflow-wrap:anywhere}.hm-v .hm-fl{grid-area:fl;font-size:24px;color:#9aa0ad;line-height:1}
 /* formatos MM-F-33 / MM-F-04 dentro del visor y del programa (formatos.js) */
@@ -215,7 +224,7 @@ a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top
 </header>
 <div class="menu oculto" id="menu" role="menu">
   <button id="mOlvidar" role="menuitem">Olvidar la clave en este equipo</button>
-  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.45.0 · solo lectura · datos cifrados</div>
+  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.45.1 · solo lectura · datos cifrados</div>
 </div>
 <main>
   <div id="msg"></div>
@@ -245,6 +254,7 @@ a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top
   </section>
 </main>
 <dialog id="ficha"><div class="fh"><b id="fTit"></b><button class="ic" id="fCerrar" aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div><div class="fc" id="fCuerpo" tabindex="-1" autofocus></div></dialog>
+<dialog id="formato" aria-labelledby="vTit"><div class="fh"><b id="vTit"></b><button class="ic" id="vCerrar" aria-label="Cerrar el formato"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div><div class="fc" id="vCuerpo" tabindex="-1"></div></dialog>
 <script src="config.js"></script>
 <script src="ilustraciones.js"></script>
 <script src="formatos.js"></script>
