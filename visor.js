@@ -345,23 +345,87 @@ function histHtml(e) {
   }).join('') + '</div>';
 }
 let VER = null, FICHA_ID = ''; // formato abierto: {e, m}
+/* el archivo mismo (PDF; los de Word y Excel ya vienen pasados a PDF desde el programa), página por página, como la
+   vista previa del correo. pdf.js va en la carpeta pdfjs/ del visor (licencia Apache 2.0). */
+let PDFJS = null;
+function cargarPdfJs() {
+  if (!PDFJS) {
+    PDFJS = import('./pdfjs/pdf.min.js').then(m => { m.GlobalWorkerOptions.workerSrc = './pdfjs/pdf.worker.min.js'; return m; });
+    PDFJS.catch(() => { PDFJS = null; });
+  }
+  return PDFJS;
+}
+async function verPDF(c, archivo, nombre, buscarFecha) {
+  c.innerHTML = '<div class="pdfv"><div class="pdfv-bar"><span class="pdfv-n">Abriendo ' + esc(nombre || 'el archivo') + '…</span><span class="pdfv-z"><button type="button" data-zoom="-1" aria-label="Alejar">−</button><button type="button" data-zoom="1" aria-label="Acercar">+</button></span></div><div class="pdfv-p"></div></div>';
+  const [pdfjs, d] = await Promise.all([cargarPdfJs(), docBlob(archivo, nombre)]);
+  const datos = new Uint8Array(await d.blob.arrayBuffer());
+  const doc = await pdfjs.getDocument({ data: datos, isEvalSupported: false, wasmUrl: './pdfjs/wasm/', useSystemFonts: true }).promise;
+  if (!c.isConnected) return;
+  const cont = c.querySelector('.pdfv-p');
+  c.querySelector('.pdfv-n').textContent = (nombre ? nombre + ' · ' : '') + doc.numPages + (doc.numPages === 1 ? ' página' : ' páginas');
+  let zoom = 1, gen = 0;
+  const hojas = [];
+  for (let i = 1; i <= doc.numPages; i++) {
+    const pg = await doc.getPage(i);
+    const vp = pg.getViewport({ scale: 1 });
+    const h = document.createElement('div');
+    h.className = 'pdfv-h'; h.style.aspectRatio = vp.width + ' / ' + vp.height; h.dataset.n = i;
+    cont.appendChild(h);
+    hojas.push({ pg, vp, h, gen: -1 });
+  }
+  const pintar = async x => {
+    if (x.gen === gen) return;
+    x.gen = gen;
+    const ancho = x.h.clientWidth || cont.clientWidth;
+    const esc2 = Math.min(3, (ancho * Math.min(2, window.devicePixelRatio || 1)) / x.vp.width);
+    const v = x.pg.getViewport({ scale: esc2 });
+    const cv = document.createElement('canvas');
+    cv.width = Math.floor(v.width); cv.height = Math.floor(v.height);
+    await x.pg.render({ canvasContext: cv.getContext('2d'), viewport: v }).promise;
+    x.h.replaceChildren(cv);
+  };
+  const obs = new IntersectionObserver(ents => ents.forEach(en => { if (en.isIntersecting) { const x = hojas.find(y => y.h === en.target); if (x) pintar(x).catch(() => {}); } }), { root: c, rootMargin: '600px 0px' });
+  hojas.forEach(x => obs.observe(x.h));
+  c.querySelector('.pdfv-z').addEventListener('click', ev => {
+    const b = ev.target.closest('[data-zoom]'); if (!b) return;
+    zoom = Math.max(1, Math.min(3, zoom + (+b.dataset.zoom) * 0.5));
+    cont.style.width = (zoom * 100) + '%'; gen++;
+    hojas.forEach(x => { obs.unobserve(x.h); obs.observe(x.h); });
+  });
+  // en la bitácora completa, ir a la página de la fecha del mantenimiento
+  if (buscarFecha) {
+    const [a, m2, dd] = buscarFecha.split('-');
+    const fs = [dd + '/' + m2 + '/' + a, (+dd) + '/' + (+m2) + '/' + a];
+    for (const x of hojas) {
+      try {
+        const t = (await x.pg.getTextContent()).items.map(it => it.str).join(' ');
+        if (fs.some(f => t.includes(f))) { if (VER && c.isConnected) c.scrollTop = Math.max(0, x.h.offsetTop - 56); break; }
+      } catch (e) { break; }
+    }
+  }
+  return doc.numPages;
+}
 async function verMto(e, i) {
   const m = (e.histMto || [])[i]; if (!m) return;
   VER = { e, m };
   const tipo = m.ver && m.ver.tipo;
-  $('vTit').textContent = m.fuente + ' · ' + FMT.fecha(m.fecha);
+  $('vTit').textContent = (m.fuente === 'MM-F-04' ? 'Bitácora MM-F-04' : 'MM-F-33') + ' · ' + FMT.fecha(m.fecha);
   const c = $('vCuerpo');
-  c.innerHTML = FMT.html(m, V.datos.mm33, {});
   c.scrollTop = 0;
   const d = $('formato');
   if (!d.open) { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); }
-  c.querySelectorAll('img[data-foto]').forEach(img => fotoGrande(img.dataset.foto).then(u => { img.src = u; }).catch(() => { img.alt = 'No se pudo cargar la foto'; }));
-  if (tipo === 'pdf' && m.doc) {
-    try {
-      const { url } = await docBlob(m.doc, m.docNom);
-      if (VER && VER.m === m) { const x = c.querySelector('.fmx .vac'); if (x) x.outerHTML = '<iframe class="fmx-pdf" src="' + esc(url) + '#toolbar=0" title="' + esc(m.docNom || 'Formato') + '"></iframe>'; }
-    } catch (err) { const x = c.querySelector('.fmx .vac'); if (x) x.textContent = 'No se pudo cargar el PDF: ' + (err && err.message || err); }
+  const pdf = tipo === 'mm04' ? (e.bitacora && e.bitacora.doc ? { doc: e.bitacora.doc, nom: (e.bitacora.docNom || 'bitacora').replace(/\.\w+$/, '') + '.pdf' } : null)
+    : (m.doc ? { doc: m.doc, nom: (m.docNom || 'formato').replace(/\.\w+$/, '') + '.pdf' } : null);
+  const resumen = aviso => {
+    c.innerHTML = (aviso ? '<div class="pdfv-aviso">' + esc(aviso) + '</div>' : '') + FMT.html(m, V.datos.mm33, {});
+    c.querySelectorAll('img[data-foto]').forEach(img => fotoGrande(img.dataset.foto).then(u => { img.src = u; }).catch(() => { img.alt = 'No se pudo cargar la foto'; }));
+  };
+  if (!pdf) {
+    resumen(tipo === 'pdf' || tipo === 'doc' ? 'El archivo todavía no está publicado.' : 'El archivo original se está preparando en el computador de la oficina; mientras tanto, este es su contenido.');
+    return;
   }
+  try { await verPDF(c, pdf.doc, pdf.nom, tipo === 'mm04' ? m.fecha : ''); }
+  catch (err) { if (VER && VER.m === m) resumen('No se pudo mostrar el archivo (' + (err && err.message || err) + '); este es su contenido.'); }
 }
 function cerrarFormato() { const d = $('formato'); VER = null; if (d.open) { if (d.close) d.close(); else d.removeAttribute('open'); } }
 function fila(k, v) { return v === '' || v == null ? '' : '<tr><td>' + esc(k) + '</td><td>' + v + '</td></tr>'; }
