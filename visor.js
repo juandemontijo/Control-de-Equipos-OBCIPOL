@@ -271,6 +271,73 @@ function pintar() {
       (ub ? '<div class="ub">📍 ' + ub + '</div>' : '') + '</div></button>';
   }).join('') : '<div class="vacio">Ningún equipo coincide con la búsqueda.</div>';
 }
+/* uso diario (3.44.0): horas trabajadas (pesada) o km recorridos (transporte) por día, según el GPS */
+const fmtD = n => n == null ? '—' : Number(n).toLocaleString('es-CO', { maximumFractionDigits: 1 });
+const hoyCO = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
+function diaCorto(f) {
+  const d = new Date(f + 'T12:00:00');
+  const t = d.toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '').replace(/ de /g, ' ');
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+function menosDias(f, n) { const d = new Date(f + 'T12:00:00'); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); }
+function usoHtml(e) {
+  const l = (e.uso || []).filter(d => d && d.f);
+  if (!l.length) return '';
+  const u = e.unidad === 'h' ? 'h' : 'km', hoy = hoyCO();
+  const val = d => d.x ? null : d.v;
+  const desde = n => l.filter(d => d.f >= menosDias(hoy, n - 1) && d.f <= hoy && !d.x);
+  const sum = a => a.reduce((s, d) => s + (d.v || 0), 0);
+  const dHoy = l.find(d => d.f === hoy), s7 = desde(7), s30 = desde(30);
+  const prom = s30.length ? sum(s30) / s30.length : null;
+  const ult = l.slice().reverse();
+  const max = Math.max(1, ...ult.slice(0, 60).map(d => val(d) || 0));
+  const fila2 = d => '<div class="r' + (d.x ? ' dud' : '') + '"><span class="d">' + esc(diaCorto(d.f)) + '</span><span class="bar"><i style="width:' +
+    (d.x ? 0 : Math.max(val(d) > 0 ? 2 : 0, Math.round(100 * val(d) / max))) + '%"></i></span><span class="v">' +
+    (d.x ? '<span title="El contador del GPS dio un salto que no es creíble: este día no se cuenta">—</span>' : esc(fmtD(d.v) + ' ' + u)) + '</span></div>';
+  return '<div class="sec">' + (u === 'h' ? 'Horas trabajadas por día' : 'Kilómetros recorridos por día') + '</div>' +
+    '<div class="uso-res"><div class="uso-c"><span>Hoy</span><b>' + (dHoy && !dHoy.x ? esc(fmtD(dHoy.v) + ' ' + u) : '—') + '</b></div>' +
+    '<div class="uso-c"><span>Últimos 7 días</span><b>' + esc(fmtD(sum(s7)) + ' ' + u) + '</b></div>' +
+    '<div class="uso-c"><span>Promedio por día</span><b>' + (prom == null ? '—' : esc(fmtD(prom) + ' ' + u)) + '</b><small>30 días</small></div></div>' +
+    '<div class="uso-l" id="usoLista">' + ult.map((d, i) => i < 14 ? fila2(d) : fila2(d).replace('<div class="r', '<div hidden class="r')).join('') + '</div>' +
+    (ult.length > 14 ? '<button type="button" class="uso-mas">Ver los ' + ult.length + ' días registrados</button>' : '') +
+    '<div class="uso-nota">Según ' + (u === 'h' ? 'el horómetro' : 'el odómetro') + ' del GPS: última lectura del día menos la del cierre del día anterior. Se guardan ' + '120 días.</div>';
+}
+/* mantenimientos ejecutados (3.44.0): MM-F-33 y secciones de la bitácora MM-F-04, con el documento para abrirlo */
+const MIME = { docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
+const DOCS = new Map();
+async function abrirDoc(boton) {
+  const archivo = boton.dataset.doc, nombre = boton.dataset.nom || 'documento';
+  const ext = (nombre.split('.').pop() || '').toLowerCase();
+  const txt = boton.textContent; boton.disabled = true; boton.textContent = 'Abriendo…';
+  try {
+    if (!DOCS.has(archivo)) DOCS.set(archivo, (async () => { const blob = new Blob([await descifrarBytes(await bajar(archivo), V.llave)], { type: MIME[ext] || 'application/octet-stream' }); return { blob, url: URL.createObjectURL(blob) }; })());
+    const { url } = await DOCS.get(archivo);
+    const a = document.createElement('a'); a.href = url; a.download = nombre; a.rel = 'noopener';
+    document.body.appendChild(a); a.click(); a.remove();
+  } catch (err) {
+    DOCS.delete(archivo);
+    let m = boton.parentNode.querySelector('.hm-err');
+    if (!m) { m = document.createElement('div'); m.className = 'hm-err'; boton.insertAdjacentElement('afterend', m); }
+    m.textContent = 'No se pudo abrir el documento: ' + (err && err.message || err);
+  }
+  boton.disabled = false; boton.textContent = txt;
+}
+function histHtml(e) {
+  const l = e.histMto || [];
+  if (!l.length && !e.bitacora) return '';
+  const it = m => {
+    const lin = String(m.detalle || '').split('\n').map(x => x.trim()).filter(Boolean);
+    const corto = lin.slice(0, 5), resto = lin.slice(5);
+    return '<div class="hm"><div class="hm-c"><span class="hm-f">' + esc(fmtF(m.fecha)) + '</span><span class="hm-t ' + (m.fuente === 'MM-F-33' ? 'mm33' : 'mm04') + '">' + esc(m.fuente) + '</span></div>' +
+      '<div class="hm-ti">' + esc(m.titulo) + (m.lectura ? ' · ' + esc(m.lectura) : '') + '</div>' + (m.lugar ? '<div class="hm-lu">' + esc(m.lugar) + '</div>' : '') +
+      (corto.length ? '<div class="hm-d">' + corto.map(esc).join('<br>') + (resto.length ? '<span class="hm-mas" hidden><br>' + resto.map(esc).join('<br>') + '</span>' : '') + '</div>' : '') +
+      '<div class="hm-acc">' + (resto.length ? '<button type="button" class="hm-b hm-tog">Ver todo</button>' : '') +
+      (m.doc ? '<button type="button" class="hm-b doc" data-doc="' + esc(m.doc) + '" data-nom="' + esc(m.docNom) + '">Ver el formato MM-F-33</button>' : '') + '</div></div>';
+  };
+  return '<div class="sec">Mantenimientos ejecutados</div>' +
+    (e.bitacora ? '<button type="button" class="hm-bit" data-doc="' + esc(e.bitacora.doc) + '" data-nom="' + esc(e.bitacora.docNom) + '">Ver la bitácora (MM-F-04)</button>' : '') +
+    (l.length ? '<div class="hm-l">' + l.map(it).join('') + '</div>' : '<div class="uso-nota">Sin mantenimientos registrados.</div>');
+}
 function fila(k, v) { return v === '' || v == null ? '' : '<tr><td>' + esc(k) + '</td><td>' + v + '</td></tr>'; }
 function abrirFicha(id) {
   const e = V.datos.equipos.find(x => x.id === id); if (!e) return;
@@ -286,6 +353,8 @@ function abrirFicha(id) {
     fila('Fecha estimada', esc(fmtF(e.estimadoFecha))) + fila('Último PM', esc(e.ultPm)) + fila('Próximo PM', esc(e.proxPm));
   if (filasMto) h += '<div class="sec">Mantenimiento</div><table class="dt">' + filasMto + '</table>';
   if (e.revisar) h += '<div class="aviso av" style="margin-top:8px">' + esc(e.revisar) + '</div>';
+  h += usoHtml(e);
+  h += histHtml(e);
   if ((e.docs || []).length) {
     h += '<div class="sec">Documentos</div><table class="dt">' + e.docs.map(d => fila(d.nombre, '<i class="pt ' + esc(d.estado) + '"></i> ' + (d.vence ? esc(fmtF(d.vence)) : 'sin fecha') +
       (d.dias != null ? ' · ' + (d.dias < 0 ? 'vencido hace ' + (-d.dias) + ' días' : 'faltan ' + d.dias + ' días') : ''))).join('') + '</table>';
@@ -319,6 +388,15 @@ function abrirFicha(id) {
 function enlazar() {
   $('formClave').addEventListener('submit', entrarConClave);
   $('btnAct').onclick = () => cargar(true);
+  // botones de la ficha (sin onclick en el HTML: la política de seguridad del visor no los permite)
+  $('fCuerpo').addEventListener('click', ev => {
+    const d = ev.target.closest('[data-doc]');
+    if (d) { abrirDoc(d); return; }
+    const m = ev.target.closest('.uso-mas');
+    if (m) { m.parentNode.querySelectorAll('.uso-l .r[hidden]').forEach(x => x.hidden = false); m.remove(); return; }
+    const t = ev.target.closest('.hm-tog');
+    if (t) { const s = t.closest('.hm').querySelector('.hm-mas'); s.hidden = !s.hidden; t.textContent = s.hidden ? 'Ver todo' : 'Ver menos'; }
+  });
   $('btnMenu').onclick = ev => { ev.stopPropagation(); $('menu').classList.toggle('oculto'); };
   document.addEventListener('click', ev => { if (!$('menu').contains(ev.target)) $('menu').classList.add('oculto'); });
   $('mOlvidar').onclick = () => { $('menu').classList.add('oculto'); olvidarClave(); };
