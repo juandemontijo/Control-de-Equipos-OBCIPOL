@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://raw.githubusercontent.com https://api.github.com; form-action 'self'; base-uri 'self'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://raw.githubusercontent.com https://api.github.com; form-action 'self'; base-uri 'self'; object-src 'none'; frame-src blob:">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#d83c1c">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -105,6 +105,33 @@ dialog::backdrop{background:rgba(70,40,35,.34);-webkit-backdrop-filter:blur(5px)
 .sec{margin:14px 0 4px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--gris2);font-weight:700}
 table.dt{width:100%;border-collapse:collapse;font-size:14px}
 /* mantenimientos ejecutados */
+.hm-v{display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:'f t fl' 'ti ti fl';align-items:center;gap:4px 10px;width:100%;text-align:left;border:0;background:#f5f6f9;border-radius:16px;padding:12px 14px;font:inherit;font-size:14px;color:#1f2330;cursor:pointer}
+.hm-v:active{background:#eceef2}.hm-v .hm-f{grid-area:f}.hm-v .hm-t{grid-area:t}.hm-v .hm-ti{grid-area:ti;color:#4b5160;font-size:13.5px;margin:0;overflow-wrap:anywhere}.hm-v .hm-fl{grid-area:fl;font-size:24px;color:#9aa0ad;line-height:1}
+/* formatos MM-F-33 / MM-F-04 dentro del visor y del programa (formatos.js) */
+.fmx{font-size:14px;color:#1f2330}
+.fmx-cab{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;border:1.5px solid #1f2330;border-radius:12px;padding:10px 12px;margin:6px 0 10px}
+.fmx-cab b{display:block;font-size:15px}.fmx-cab span{font-size:12.5px;color:#6b7180}.fmx-cab em{font-style:normal;font-weight:800;font-size:13px;white-space:nowrap}
+.fmx-t{width:100%;border-collapse:collapse;margin-bottom:6px}
+.fmx-t th{text-align:left;font-weight:600;color:#6b7180;font-size:12.5px;padding:6px 10px 6px 0;width:38%;vertical-align:top;border-bottom:1px solid #eceef2}
+.fmx-t td{padding:6px 0;border-bottom:1px solid #eceef2;overflow-wrap:anywhere}
+.fmx-g{margin:14px 0 6px;font-size:12px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:#174ea6;border-bottom:1.5px solid #dfe5f3;padding-bottom:4px}
+.fmx-n{font-size:12.5px;color:#6b7180;margin-top:4px}
+.fmx-i{display:flex;gap:8px;align-items:flex-start;padding:3px 0;color:#8a8f9c;font-size:13.5px;line-height:1.35}
+.fmx-i .ck{font-size:16px;line-height:1.1;flex:none}
+.fmx-i.si{color:#1f2330;font-weight:600}.fmx-i.si .ck{color:#137333}
+.fmx-i small{font-weight:400;color:inherit;opacity:.85}
+.fmx-p{white-space:pre-wrap;line-height:1.45;overflow-wrap:anywhere}
+.fmx .vac{color:#8a8f9c}
+.fmx-l{margin:4px 0;padding-left:18px;line-height:1.45}
+.fmx-fotos{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-top:8px}
+.fmx-f{margin:0;position:relative;background:#f1f2f5;border-radius:12px;overflow:hidden;aspect-ratio:3/4}
+.fmx-f img{width:100%;height:100%;object-fit:cover;display:block}
+.fmx-f figcaption{position:absolute;left:6px;bottom:6px;background:rgba(0,0,0,.55);color:#fff;font-size:11.5px;border-radius:999px;padding:1px 7px}
+.fmx-pdf{width:100%;height:70vh;border:0;border-radius:12px;background:#f1f2f5}
+.fmx-acc{margin-top:14px}
+.fmx-bajar{border:1px solid #d9dde5;background:#fff;border-radius:999px;padding:9px 16px;font:inherit;font-size:13.5px;cursor:pointer;color:#174ea6}
+.fmx-volver{border:0;background:#f1f2f5;border-radius:999px;padding:7px 14px;font:inherit;font-size:13.5px;cursor:pointer;margin:2px 0 6px;color:#1f2330}
+
 .hm-l{display:flex;flex-direction:column;gap:8px;margin-top:6px}
 .hm{background:#f7f8fa;border-radius:16px;padding:10px 12px}
 .hm-c{display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -188,7 +215,7 @@ a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top
 </header>
 <div class="menu oculto" id="menu" role="menu">
   <button id="mOlvidar" role="menuitem">Olvidar la clave en este equipo</button>
-  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.44.2 · solo lectura · datos cifrados</div>
+  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.44.3 · solo lectura · datos cifrados</div>
 </div>
 <main>
   <div id="msg"></div>
@@ -220,6 +247,7 @@ a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top
 <dialog id="ficha"><div class="fh"><b id="fTit"></b><button class="ic" id="fCerrar" aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div><div class="fc" id="fCuerpo" tabindex="-1" autofocus></div></dialog>
 <script src="config.js"></script>
 <script src="ilustraciones.js"></script>
+<script src="formatos.js"></script>
 <script src="visor.js"></script>
 </body>
 </html>

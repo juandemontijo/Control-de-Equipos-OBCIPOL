@@ -306,44 +306,67 @@ function usoHtml(e) {
 /* mantenimientos ejecutados (3.44.0): MM-F-33 y secciones de la bitácora MM-F-04, con el documento para abrirlo */
 const MIME = { docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pdf: 'application/pdf' };
 const DOCS = new Map();
+function docBlob(archivo, nombre) {
+  const ext = ((nombre || '').split('.').pop() || '').toLowerCase();
+  if (!DOCS.has(archivo)) {
+    const p = (async () => { const blob = new Blob([await descifrarBytes(await bajar(archivo), V.llave)], { type: MIME[ext] || 'application/octet-stream' }); return { blob, url: URL.createObjectURL(blob) }; })();
+    DOCS.set(archivo, p); p.catch(() => DOCS.delete(archivo));
+  }
+  return DOCS.get(archivo);
+}
 async function abrirDoc(boton) {
   const archivo = boton.dataset.doc, nombre = boton.dataset.nom || 'documento';
-  const ext = (nombre.split('.').pop() || '').toLowerCase();
   const txt = boton.textContent; boton.disabled = true; boton.textContent = 'Abriendo…';
   try {
-    if (!DOCS.has(archivo)) DOCS.set(archivo, (async () => { const blob = new Blob([await descifrarBytes(await bajar(archivo), V.llave)], { type: MIME[ext] || 'application/octet-stream' }); return { blob, url: URL.createObjectURL(blob) }; })());
-    const { url } = await DOCS.get(archivo);
+    const { url } = await docBlob(archivo, nombre);
     const a = document.createElement('a'); a.href = url; a.download = nombre; a.rel = 'noopener';
     document.body.appendChild(a); a.click(); a.remove();
   } catch (err) {
-    DOCS.delete(archivo);
     let m = boton.parentNode.querySelector('.hm-err');
     if (!m) { m = document.createElement('div'); m.className = 'hm-err'; boton.insertAdjacentElement('afterend', m); }
     m.textContent = 'No se pudo abrir el documento: ' + (err && err.message || err);
   }
   boton.disabled = false; boton.textContent = txt;
 }
+/* mantenimientos ejecutados (3.44.3): un botón por mantenimiento; al tocarlo se ve el formato dentro del visor */
 function histHtml(e) {
   const l = e.histMto || [];
-  if (!l.length && !e.bitacora) return e.hist ? '<div class="sec">Mantenimientos ejecutados</div><div class="uso-nota">Todavía no hay mantenimientos registrados de este equipo. Aparecen aquí al guardar un formato MM-F-33 en el programa o al generar su bitácora MM-F-04.</div>' : '';
-  const it = m => {
-    const lin = String(m.detalle || '').split('\n').map(x => x.trim()).filter(Boolean);
-    const corto = lin.slice(0, 5), resto = lin.slice(5);
-    return '<div class="hm"><div class="hm-c"><span class="hm-f">' + esc(fmtF(m.fecha)) + '</span><span class="hm-t ' + (m.fuente === 'MM-F-33' ? 'mm33' : 'mm04') + '">' + esc(m.fuente) + '</span></div>' +
-      '<div class="hm-ti">' + esc(m.titulo) + (m.lectura ? ' · ' + esc(m.lectura) : '') + '</div>' + (m.lugar ? '<div class="hm-lu">' + esc(m.lugar) + '</div>' : '') +
-      (corto.length ? '<div class="hm-d">' + corto.map(esc).join('<br>') + (resto.length ? '<span class="hm-mas" hidden><br>' + resto.map(esc).join('<br>') + '</span>' : '') + '</div>' : '') +
-      '<div class="hm-acc">' + (resto.length ? '<button type="button" class="hm-b hm-tog">Ver todo</button>' : '') +
-      (m.doc ? '<button type="button" class="hm-b doc" data-doc="' + esc(m.doc) + '" data-nom="' + esc(m.docNom) + '">Ver el formato MM-F-33' + (/\.pdf$/i.test(m.docNom || '') ? ' (PDF)' : '') + '</button>' : '') + '</div></div>';
-  };
-  return '<div class="sec">Mantenimientos ejecutados</div>' +
-    (e.bitacora ? '<button type="button" class="hm-bit" data-doc="' + esc(e.bitacora.doc) + '" data-nom="' + esc(e.bitacora.docNom) + '">Ver la bitácora (MM-F-04)</button>' : '') +
-    (l.length ? '<div class="hm-l">' + l.map(it).join('') + '</div>' : '<div class="uso-nota">Sin mantenimientos registrados.</div>');
+  if (!l.length) return e.hist ? '<div class="sec" id="secHist">Mantenimientos ejecutados</div><div class="uso-nota">Todavía no hay mantenimientos registrados de este equipo. Aparecen aquí al guardar un formato MM-F-33 en el programa o al generar su bitácora MM-F-04.</div>' : '';
+  return '<div class="sec" id="secHist">Mantenimientos ejecutados</div><div class="hm-l">' + l.map((m, i) => {
+    const r = FMT.rotulo(m);
+    return '<button type="button" class="hm-v" data-ver="' + i + '"><span class="hm-f">' + esc(r.fecha) + '</span><span class="hm-ti">' + esc(r.texto) + '</span>' +
+      '<span class="hm-t ' + (m.fuente === 'MM-F-33' ? 'mm33' : 'mm04') + '">' + esc(r.fuente) + '</span><span class="hm-fl" aria-hidden="true">›</span></button>';
+  }).join('') + '</div>';
+}
+let VER = null, FICHA_ID = ''; // formato abierto en la ficha: {e, m}
+async function verMto(e, i) {
+  const m = (e.histMto || [])[i]; if (!m) return;
+  VER = { e, m };
+  const tipo = m.ver && m.ver.tipo;
+  const bajar = m.doc ? (tipo === 'pdf' ? 'Descargar el PDF' : 'Descargar el formato (Word)') : (m.fuente === 'MM-F-04' && e.bitacora && e.bitacora.doc ? 'Descargar la bitácora completa (Excel)' : '');
+  $('fTit').textContent = m.fuente + ' · ' + FMT.fecha(m.fecha);
+  const c = $('fCuerpo');
+  c.innerHTML = '<button type="button" class="fmx-volver" data-volver="1">‹ ' + esc(e.placa) + '</button>' + FMT.html(m, V.datos.mm33, { bajar });
+  c.scrollTop = 0;
+  c.querySelectorAll('img[data-foto]').forEach(img => fotoGrande(img.dataset.foto).then(u => { img.src = u; }).catch(() => { img.alt = 'No se pudo cargar la foto'; }));
+  if (tipo === 'pdf' && m.doc) {
+    try {
+      const { url } = await docBlob(m.doc, m.docNom);
+      if (VER && VER.m === m) { const x = c.querySelector('.fmx .vac'); if (x) x.outerHTML = '<iframe class="fmx-pdf" src="' + esc(url) + '" title="' + esc(m.docNom || 'Formato') + '"></iframe>'; }
+    } catch (err) { const x = c.querySelector('.fmx .vac'); if (x) x.textContent = 'No se pudo cargar el PDF: ' + (err && err.message || err); }
+  }
+}
+function volverDeFormato() {
+  if (!VER) return;
+  const id = VER.e.id; VER = null;
+  abrirFicha(id);
+  const s = $('secHist'); if (s) s.scrollIntoView();
 }
 function fila(k, v) { return v === '' || v == null ? '' : '<tr><td>' + esc(k) + '</td><td>' + v + '</td></tr>'; }
 function abrirFicha(id) {
   const e = V.datos.equipos.find(x => x.id === id); if (!e) return;
   const u = e.unidad === 'h' ? 'h' : 'km';
-  $('fTit').textContent = e.placa;
+  $('fTit').textContent = e.placa; FICHA_ID = e.id; VER = null;
   let h = '<div class="img">' + imagenEq(e) + '</div>';
   h += '<table class="dt">' + fila('Tipo', esc(e.tipo)) + fila('Marca y modelo', esc([e.marca, e.modelo].filter(Boolean).join(' '))) + fila('Año', esc(e.anio)) +
     fila('Serie', esc(e.serie)) + fila('Registro', esc(e.registro)) + fila('Base', esc(e.base)) + fila('Situación', esc(SIT_TXT[e.situacion] || e.situacion)) + '</table>';
@@ -382,6 +405,7 @@ function abrirFicha(id) {
       .catch(() => { const i = $('fCuerpo').querySelector('.img img'); if (i) i.classList.remove('cargando'); });
   }
   const dlg = $('ficha');
+  if (dlg.open) return; // ya abierta (al volver de un formato)
   if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
 }
 
@@ -391,6 +415,11 @@ function enlazar() {
   $('btnAct').onclick = () => cargar(true);
   // botones de la ficha (sin onclick en el HTML: la política de seguridad del visor no los permite)
   $('fCuerpo').addEventListener('click', ev => {
+    const vv = ev.target.closest('[data-ver]');
+    if (vv) { const e = V.datos.equipos.find(x => x.id === FICHA_ID); if (e) verMto(e, +vv.dataset.ver); return; }
+    if (ev.target.closest('[data-volver]')) { volverDeFormato(); return; }
+    const bj = ev.target.closest('[data-bajar]');
+    if (bj && VER) { const m = VER.m, doc = m.doc ? { doc: m.doc, nom: m.docNom } : { doc: VER.e.bitacora.doc, nom: VER.e.bitacora.docNom }; bj.dataset.doc = doc.doc; bj.dataset.nom = doc.nom; abrirDoc(bj); return; }
     const d = ev.target.closest('[data-doc]');
     if (d) { abrirDoc(d); return; }
     const m = ev.target.closest('.uso-mas');
