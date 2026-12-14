@@ -385,50 +385,109 @@ function cargarPdfJs() {
   return PDFJS;
 }
 async function verPDF(c, archivo, nombre, buscarFecha) {
-  c.innerHTML = '<div class="pdfv"><div class="pdfv-bar"><span class="pdfv-n">Abriendo ' + esc(nombre || 'el archivo') + '…</span><span class="pdfv-z"><button type="button" data-zoom="-1" aria-label="Alejar">−</button><button type="button" data-zoom="1" aria-label="Acercar">+</button></span></div><div class="pdfv-p"></div></div>';
+  c.innerHTML = '<div class="pdfv"><div class="pdfv-bar"><span class="pdfv-n">Abriendo ' + esc(nombre || 'el archivo') + '…</span><span class="pdfv-z"><button type="button" data-zoom="-1" aria-label="Alejar">−</button><button type="button" data-zoom="1" aria-label="Acercar">+</button></span></div><div class="pdfv-p"><div class="pdfv-h pdfv-esp" style="aspect-ratio:8.5/11"></div></div></div>';
   const [pdfjs, d] = await Promise.all([cargarPdfJs(), docBlob(archivo, nombre)]);
   const datos = new Uint8Array(await d.blob.arrayBuffer());
   const doc = await pdfjs.getDocument({ data: datos, isEvalSupported: false, wasmUrl: './pdfjs/wasm/', useSystemFonts: true }).promise;
   if (!c.isConnected) return;
   const cont = c.querySelector('.pdfv-p');
   c.querySelector('.pdfv-n').textContent = (nombre ? nombre + ' · ' : '') + doc.numPages + (doc.numPages === 1 ? ' página' : ' páginas');
-  let zoom = 1, gen = 0;
+  // (3.45.6) las hojas se ponen de una vez con el tamaño de la primera página; cada una se carga al acercarse a la vista
+  const p1 = await doc.getPage(1), v1 = p1.getViewport({ scale: 1 });
+  cont.replaceChildren();
   const hojas = [];
-  for (let i = 1; i <= doc.numPages; i++) {
-    const pg = await doc.getPage(i);
-    const vp = pg.getViewport({ scale: 1 });
+  for (let n = 1; n <= doc.numPages; n++) {
     const h = document.createElement('div');
-    h.className = 'pdfv-h'; h.style.aspectRatio = vp.width + ' / ' + vp.height; h.dataset.n = i;
+    h.className = 'pdfv-h'; h.style.aspectRatio = v1.width + ' / ' + v1.height; h.dataset.n = n;
     cont.appendChild(h);
-    hojas.push({ pg, vp, h, gen: -1 });
+    hojas.push({ n, h, pg: n === 1 ? p1 : null, gen: -1, pintando: false });
   }
+  let zoom = 1, gen = 0;
+  // nitidez: se dibuja con los píxeles reales de la pantalla (hasta 3×) por el zoom, sin pasar de ~12 millones de píxeles
   const pintar = async x => {
-    if (x.gen === gen) return;
-    x.gen = gen;
-    const ancho = x.h.clientWidth || cont.clientWidth;
-    const esc2 = Math.min(3, (ancho * Math.min(2, window.devicePixelRatio || 1)) / x.vp.width);
-    const v = x.pg.getViewport({ scale: esc2 });
-    const cv = document.createElement('canvas');
-    cv.width = Math.floor(v.width); cv.height = Math.floor(v.height);
-    await x.pg.render({ canvasContext: cv.getContext('2d'), viewport: v }).promise;
-    x.h.replaceChildren(cv);
+    if (x.gen === gen || x.pintando) return;
+    x.pintando = true;
+    const g = gen;
+    try {
+      if (!x.pg) x.pg = await doc.getPage(x.n);
+      const vp = x.pg.getViewport({ scale: 1 });
+      if (x.n > 1) x.h.style.aspectRatio = vp.width + ' / ' + vp.height;
+      const ancho = x.h.clientWidth || cont.clientWidth || 360;
+      const dpr = Math.min(3, window.devicePixelRatio || 1);
+      let e = (ancho * dpr) / vp.width;
+      e = Math.min(e, Math.sqrt(12e6 / (vp.width * vp.height)));
+      const v = x.pg.getViewport({ scale: e });
+      const cv = document.createElement('canvas');
+      cv.width = Math.floor(v.width); cv.height = Math.floor(v.height);
+      await x.pg.render({ canvasContext: cv.getContext('2d', { alpha: false }), viewport: v }).promise;
+      const viejo = x.h.querySelector('canvas');
+      x.h.replaceChildren(cv);
+      if (viejo) { viejo.width = 0; viejo.height = 0; } // libera la memoria (Safari tiene un límite)
+      x.gen = g;
+    } catch (err) { /* se vuelve a intentar al volver a la vista */ }
+    x.pintando = false;
+    if (x.gen !== gen && x.visible) pintar(x);
   };
-  const obs = new IntersectionObserver(ents => ents.forEach(en => { if (en.isIntersecting) { const x = hojas.find(y => y.h === en.target); if (x) pintar(x).catch(() => {}); } }), { root: c, rootMargin: '600px 0px' });
+  const obs = new IntersectionObserver(ents => ents.forEach(en => {
+    const x = hojas.find(y => y.h === en.target); if (!x) return;
+    x.visible = en.isIntersecting;
+    if (en.isIntersecting) pintar(x);
+  }), { root: c, rootMargin: '500px 0px' });
   hojas.forEach(x => obs.observe(x.h));
+  // acercar: botones, doble toque y pellizco con dos dedos (la hoja se vuelve a dibujar nítida al soltar)
+  const aplicarZoom = (z, cx, cy) => {
+    z = Math.max(1, Math.min(4, z));
+    if (Math.abs(z - zoom) < 0.01) { cont.style.transform = ''; return; }
+    const r = c.getBoundingClientRect();
+    const px = (cx == null ? r.width / 2 : cx - r.left), py = (cy == null ? r.height / 2 : cy - r.top);
+    const fx = (c.scrollLeft + px) / zoom, fy = (c.scrollTop + py) / zoom;
+    const altoAntes = cont.scrollHeight / zoom;
+    cont.style.transform = '';
+    cont.style.width = (z * 100) + '%';
+    const k = cont.scrollHeight / altoAntes; // cuánto creció de verdad
+    c.scrollLeft = fx * z - px; c.scrollTop = fy * k - py;
+    zoom = z; gen++;
+    hojas.forEach(x => { if (x.visible) pintar(x); });
+  };
   c.querySelector('.pdfv-z').addEventListener('click', ev => {
     const b = ev.target.closest('[data-zoom]'); if (!b) return;
-    zoom = Math.max(1, Math.min(3, zoom + (+b.dataset.zoom) * 0.5));
-    cont.style.width = (zoom * 100) + '%'; gen++;
-    hojas.forEach(x => { obs.unobserve(x.h); obs.observe(x.h); });
+    aplicarZoom(zoom * (+b.dataset.zoom > 0 ? 1.5 : 1 / 1.5));
   });
+  let toque = 0;
+  cont.addEventListener('click', ev => {
+    const t = Date.now();
+    if (t - toque < 320) { aplicarZoom(zoom > 1.2 ? 1 : 2.2, ev.clientX, ev.clientY); toque = 0; } else toque = t;
+  });
+  let pellizco = null;
+  const dos = t => ({ d: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY), x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2 });
+  cont.addEventListener('touchstart', ev => {
+    if (ev.touches.length !== 2) return;
+    const m = dos(ev.touches); pellizco = { d0: m.d, m, f: 1 };
+    const r = cont.getBoundingClientRect(); cont.style.transformOrigin = (m.x - r.left) + 'px ' + (m.y - r.top) + 'px';
+  }, { passive: true });
+  cont.addEventListener('touchmove', ev => {
+    if (!pellizco || ev.touches.length !== 2) return;
+    ev.preventDefault();
+    pellizco.f = Math.max(1 / zoom, Math.min(4 / zoom, dos(ev.touches).d / pellizco.d0));
+    cont.style.transform = 'scale(' + pellizco.f + ')';
+  }, { passive: false });
+  const soltar = ev => { if (pellizco && ev.touches.length < 2) { const p = pellizco; pellizco = null; aplicarZoom(zoom * p.f, p.m.x, p.m.y); } };
+  cont.addEventListener('touchend', soltar); cont.addEventListener('touchcancel', soltar);
+  // al girar el teléfono o cambiar el tamaño de la ventana, se vuelve a dibujar con la nueva medida
+  let tRs = 0;
+  const rs = () => { if (!c.isConnected || !c.contains(cont)) { window.removeEventListener('resize', rs); return; } clearTimeout(tRs); tRs = setTimeout(() => { gen++; hojas.forEach(x => { if (x.visible) pintar(x); }); }, 250); };
+  window.addEventListener('resize', rs);
+  // en el iPhone, que el pellizco no agrande toda la página (lo maneja el visor)
+  c.addEventListener('gesturestart', ev => ev.preventDefault());
   // en la bitácora completa, ir a la página de la fecha del mantenimiento
   if (buscarFecha) {
     const [a, m2, dd] = buscarFecha.split('-');
     const fs = [dd + '/' + m2 + '/' + a, (+dd) + '/' + (+m2) + '/' + a];
     for (const x of hojas) {
       try {
+        if (!x.pg) x.pg = await doc.getPage(x.n);
         const t = (await x.pg.getTextContent()).items.map(it => it.str).join(' ');
-        if (fs.some(f => t.includes(f))) { if (VER && c.isConnected) c.scrollTop = Math.max(0, x.h.offsetTop - 56); break; }
+        if (fs.some(f => t.includes(f))) { if (VER && c.isConnected && x.n > 1) c.scrollTop = Math.max(0, x.h.offsetTop - 56); break; }
       } catch (e) { break; }
     }
   }
@@ -442,7 +501,7 @@ async function verMto(e, i) {
   const c = $('vCuerpo');
   c.scrollTop = 0;
   const d = $('formato');
-  if (!d.open) { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); }
+  abrirVentana(d, document.querySelector('#fCuerpo .hm-tile[data-ver="' + i + '"]'));
   const pdf = tipo === 'mm04' ? (e.bitacora && e.bitacora.doc ? { doc: e.bitacora.doc, nom: (e.bitacora.docNom || 'bitacora').replace(/\.\w+$/, '') + '.pdf' } : null)
     : (m.doc ? { doc: m.doc, nom: (m.docNom || 'formato').replace(/\.\w+$/, '') + '.pdf' } : null);
   const resumen = aviso => {
@@ -456,7 +515,37 @@ async function verMto(e, i) {
   try { await verPDF(c, pdf.doc, pdf.nom, tipo === 'mm04' ? m.fecha : ''); }
   catch (err) { if (VER && VER.m === m) resumen('No se pudo mostrar el archivo (' + (err && err.message || err) + '); este es su contenido.'); }
 }
-function cerrarFormato() { const d = $('formato'); VER = null; if (d.open) { if (d.close) d.close(); else d.removeAttribute('open'); } }
+function cerrarFormato() { VER = null; cerrarVentana($('formato')); }
+/* ventanas como en el iPhone: en el teléfono suben desde abajo como una hoja y la página de atrás se achica un poco;
+   en el computador crecen desde la tarjeta del equipo tocada y vuelven a ella al cerrarse (3.45.6) */
+const MOVIL = () => window.matchMedia('(max-width:700px)').matches;
+const SIN_MOV = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function abrirVentana(d, desde) {
+  if (d.open) return;
+  d.classList.remove('saliendo');
+  d.classList.toggle('hoja', MOVIL());
+  if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+  if (!MOVIL() && desde) {
+    const r = d.getBoundingClientRect(), c = desde.getBoundingClientRect();
+    d.style.transformOrigin = Math.round(c.left + c.width / 2 - r.left) + 'px ' + Math.round(c.top + c.height / 2 - r.top) + 'px';
+  } else d.style.transformOrigin = '';
+  if (MOVIL() && d.id === 'ficha') document.body.style.transformOrigin = '50% ' + Math.round((window.scrollY || 0) + window.innerHeight / 2) + 'px'; // se achica alrededor de lo que se ve
+  document.documentElement.classList.toggle('atras', MOVIL() && d.id === 'ficha');
+}
+function cerrarVentana(d, luego) {
+  if (!d.open) { if (luego) luego(); return; }
+  const fin = () => {
+    if (!d.classList.contains('saliendo')) return;
+    d.classList.remove('saliendo');
+    if (d.close) d.close(); else d.removeAttribute('open');
+    if (luego) luego();
+  };
+  if (d.id === 'ficha') document.documentElement.classList.remove('atras');
+  if (SIN_MOV()) { d.classList.add('saliendo'); fin(); return; }
+  d.classList.add('saliendo');
+  d.addEventListener('animationend', function f(ev) { if (ev.target === d) { d.removeEventListener('animationend', f); fin(); } });
+  setTimeout(fin, 600); // por si el navegador no avisa el fin de la animación
+}
 function fila(k, v) { return v === '' || v == null ? '' : '<tr><td>' + esc(k) + '</td><td>' + v + '</td></tr>'; }
 function abrirFicha(id) {
   const e = V.datos.equipos.find(x => x.id === id); if (!e) return;
@@ -502,7 +591,9 @@ function abrirFicha(id) {
   }
   const dlg = $('ficha');
   if (dlg.open) return; // ya abierta (al volver de un formato)
-  if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+  abrirVentana(dlg, document.querySelector('#lista [data-id="' + CSS.escape(id) + '"]'));
+  // (3.45.6) se adelanta la carga del lector de PDF para que el formato abra rápido
+  setTimeout(() => { if (e.histMto && e.histMto.length) cargarPdfJs(); }, 700);
 }
 
 // ------------------------------------------------------------------ menú y eventos
@@ -510,6 +601,13 @@ function enlazar() {
   $('formClave').addEventListener('submit', entrarConClave);
   $('btnAct').onclick = () => cargar(true);
   // botones de la ficha (sin onclick en el HTML: la política de seguridad del visor no los permite)
+  // (3.45.6) al empezar a tocar un mosaico se adelanta la bajada del archivo
+  $('fCuerpo').addEventListener('pointerdown', ev => {
+    const b = ev.target.closest('[data-ver]'); if (!b) return;
+    const e = V.datos.equipos.find(x => x.id === FICHA_ID), m = e && (e.histMto || [])[+b.dataset.ver]; if (!m) return;
+    const doc = m.ver && m.ver.tipo === 'mm04' ? e.bitacora && e.bitacora.doc : m.doc;
+    if (doc) { cargarPdfJs(); docBlob(doc, 'x.pdf').catch(() => {}); }
+  });
   $('fCuerpo').addEventListener('click', ev => {
     const vv = ev.target.closest('[data-ver]');
     if (vv) { const e = V.datos.equipos.find(x => x.id === FICHA_ID); if (e) verMto(e, +vv.dataset.ver); return; }
@@ -528,10 +626,12 @@ function enlazar() {
   $('fTipo').onchange = () => { V.tipo = $('fTipo').value; pintar(); };
   $('fSem').addEventListener('click', ev => { const b = ev.target.closest('[data-sem]'); if (!b) return; V.sem = b.dataset.sem; pintar(); });
   $('lista').addEventListener('click', ev => { const b = ev.target.closest('[data-id]'); if (b) abrirFicha(b.dataset.id); });
-  $('fCerrar').onclick = () => { cerrarFormato(); const d = $('ficha'); if (d.close) d.close(); else d.removeAttribute('open'); };
+  $('fCerrar').onclick = () => { if ($('formato').open) { VER = null; cerrarVentana($('formato'), () => cerrarVentana($('ficha'))); } else cerrarVentana($('ficha')); };
   $('vCerrar').onclick = cerrarFormato;
   $('formato').addEventListener('click', ev => { if (ev.target === $('formato')) cerrarFormato(); });
-  $('formato').addEventListener('cancel', () => { VER = null; });
+  // la tecla Esc también cierra con la animación
+  $('formato').addEventListener('cancel', ev => { ev.preventDefault(); cerrarFormato(); });
+  $('ficha').addEventListener('cancel', ev => { ev.preventDefault(); $('fCerrar').onclick(); });
   $('ficha').addEventListener('click', ev => { if (ev.target === $('ficha')) $('fCerrar').onclick(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && V.datos && Date.now() - V.ultimaCarga > 60000) cargar(); });
   setInterval(() => { if (document.visibilityState === 'visible' && V.datos) cargar(); }, 120000);
