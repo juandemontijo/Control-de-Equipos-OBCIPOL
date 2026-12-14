@@ -34,16 +34,47 @@ async function descifrar(sobre, llave) {
 }
 // foto en alta definición de un equipo (se baja al abrir su ficha y se recuerda mientras el visor está abierto)
 const GRANDES = new Map();
+const LISTAS = new Map(); // (3.47.4) fotos ya bajadas y decodificadas: se muestran nítidas desde el primer cuadro
 async function fotoGrande(archivo) {
   if (GRANDES.has(archivo)) return GRANDES.get(archivo);
   const p = (async () => {
     const sobre = await bajar(archivo);
     const jpg = await descifrarBytes(sobre, V.llave);
-    return URL.createObjectURL(new Blob([jpg], { type: 'image/jpeg' }));
+    const u = URL.createObjectURL(new Blob([jpg], { type: 'image/jpeg' }));
+    try { const im = new Image(); im.src = u; await im.decode(); } catch (e) { /* se decodifica al mostrarla */ }
+    LISTAS.set(archivo, u);
+    return u;
   })();
   GRANDES.set(archivo, p);
   p.catch(() => GRANDES.delete(archivo));
   return p;
+}
+// (3.47.4) la foto grande de un equipo se adelanta: al tocar o pasar el mouse por su tarjeta, y en segundo plano para las
+// tarjetas que están en pantalla (de a dos, y no con «ahorro de datos»), así al abrir la ficha ya está lista
+function precargarFoto(id) {
+  const g = V.datos && V.datos.grandes && V.datos.grandes[id];
+  if (g && !LISTAS.has(g)) fotoGrande(g).catch(() => {});
+}
+const COLA_FOTOS = []; let fotosBajando = 0, OBS_P = null;
+function seguirCola() {
+  while (fotosBajando < 2 && COLA_FOTOS.length) {
+    const g = COLA_FOTOS.shift();
+    if (LISTAS.has(g) || GRANDES.has(g)) continue;
+    fotosBajando++;
+    fotoGrande(g).catch(() => {}).finally(() => { fotosBajando--; setTimeout(seguirCola, 120); });
+  }
+}
+function precargarVisibles() {
+  const c = navigator.connection;
+  if (c && (c.saveData || /(^|-)2g$/.test(c.effectiveType || ''))) return;
+  if (!('IntersectionObserver' in window) || !V.datos || !V.datos.grandes) return;
+  if (!OBS_P) OBS_P = new IntersectionObserver(ents => ents.forEach(en => {
+    if (!en.isIntersecting) return;
+    OBS_P.unobserve(en.target);
+    const g = V.datos.grandes[en.target.dataset.id];
+    if (g && !LISTAS.has(g) && !COLA_FOTOS.includes(g)) { COLA_FOTOS.push(g); seguirCola(); }
+  }), { rootMargin: '200px 0px' });
+  document.querySelectorAll('#lista [data-id]').forEach(t => OBS_P.observe(t));
 }
 
 // commit exacto de la rama de datos: con él se baja la versión publicada y no una copia vieja del servidor de GitHub
@@ -506,6 +537,8 @@ function pintar() {
       (ub ? '<div class="ub">📍 ' + ub + '</div>' : '') + '</div></button>';
   }).join('') : '<div class="vacio">Ningún equipo coincide con la búsqueda.</div>';
   cargarGrandes($('lista'));
+  // (3.47.4) después de pintar, sin estorbar: las fotos grandes de lo que está en pantalla
+  (window.requestIdleCallback || (f => setTimeout(f, 600)))(precargarVisibles);
 }
 /* uso diario (3.44.0): horas trabajadas (pesada) o km recorridos (transporte) por día, según el GPS */
 const fmtD = n => n == null ? '—' : Number(n).toLocaleString('es-CO', { maximumFractionDigits: 1 });
@@ -847,10 +880,15 @@ function abrirFicha(id) {
   cargarGrandes($('fCuerpo'));
   const grande = V.datos.grandes && V.datos.grandes[e.id];
   if (grande) {
+    // (3.47.4) nunca borrosa: si ya está bajada se pone de una; si no, la miniatura queda invisible (guarda el tamaño)
+    // mientras llega la foto nítida, y entra con un fundido; si la foto grande falla, se ve la miniatura
     const img = $('fCuerpo').querySelector('.img img');
-    if (img) { img.classList.add('cargando'); img.alt = 'Cargando la foto en alta definición…'; }
-    fotoGrande(grande).then(u => { const i = $('fCuerpo').querySelector('.img img'); if (i && $('fTit').textContent === e.placa) { i.src = u; i.classList.remove('cargando'); i.alt = 'Foto de ' + e.placa; } })
-      .catch(() => { const i = $('fCuerpo').querySelector('.img img'); if (i) i.classList.remove('cargando'); });
+    if (img && LISTAS.has(grande)) { img.src = LISTAS.get(grande); img.alt = 'Foto de ' + e.placa; img.removeAttribute('loading'); }
+    else {
+      if (img) { img.classList.add('esperando'); img.alt = 'Cargando la foto…'; img.parentNode.classList.add('cargando'); }
+      fotoGrande(grande).then(u => { const i = $('fCuerpo').querySelector('.img img'); if (i && $('fTit').textContent === e.placa) { i.src = u; i.alt = 'Foto de ' + e.placa; i.classList.remove('esperando'); i.parentNode.classList.remove('cargando'); } })
+        .catch(() => { const i = $('fCuerpo').querySelector('.img img'); if (i) { i.classList.remove('esperando'); i.parentNode.classList.remove('cargando'); } });
+    }
   }
   const dlg = $('ficha');
   if (dlg.open) return; // ya abierta (al volver de un formato)
@@ -925,6 +963,10 @@ function enlazar() {
   document.addEventListener('click', ev => { if (!$('fTipoMenu').classList.contains('oculto') && !ev.target.closest('.tsel')) menuTipos(false); });
   $('fSem').addEventListener('click', ev => { const b = ev.target.closest('[data-sem]'); if (!b) return; V.sem = b.dataset.sem; pintar(); });
   $('lista').addEventListener('click', ev => { const b = ev.target.closest('[data-id]'); if (b) abrirFicha(b.dataset.id); });
+  const adelantar = ev => { const b = ev.target.closest && ev.target.closest('[data-id]'); if (b) precargarFoto(b.dataset.id); };
+  $('lista').addEventListener('pointerdown', adelantar, { passive: true });
+  $('lista').addEventListener('pointerover', adelantar, { passive: true });
+  $('lista').addEventListener('focusin', adelantar);
   $('fCerrar').onclick = () => { if ($('formato').open) { VER = null; cerrarVentana($('formato'), () => cerrarVentana($('ficha'))); } else cerrarVentana($('ficha')); };
   $('vCerrar').onclick = cerrarFormato;
   $('formato').addEventListener('click', ev => { if (ev.target === $('formato')) cerrarFormato(); });
