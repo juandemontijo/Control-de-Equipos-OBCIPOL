@@ -315,10 +315,8 @@ function pintarTipos() {
       const e0 = con[0], g = V.datos.grandes && V.datos.grandes[e0.id], clave = 'g:' + (g || fs[e0.id]), c = CONTORNOS.get(clave);
       return '<img class="tsel-f" alt=""' + (c ? ' src="' + esc(c) + '"' : ' data-cont="' + esc(clave) + '" data-mini="' + esc(fs[e0.id]) + '"' + (g ? ' data-gr="' + esc(g) + '"' : '')) + '>';
     }
-    // sin foto: el contorno del dibujo del tipo, también vacío por dentro (3.46.7)
-    let id = 'generico'; try { id = flIlusId(de[0]); } catch (x) { /* genérico */ }
-    const cs = CONTORNOS.get('s:' + id);
-    return cs ? '<img class="tsel-f" alt="" src="' + esc(cs) + '">' : '<img class="tsel-f" alt="" data-svg="' + esc(id) + '">';
+    // sin foto: el dibujo a color del tipo
+    let id = 'generico'; try { id = flIlusId(de[0]); } catch (x) { /* genérico */ } return flImgIlus(id);
   };
   const op = (k, txt, ico, n) => '<button type="button" class="tsel-o" role="option" data-tipo="' + esc(k) + '" aria-selected="' + (k === (V.tipo || '')) + '">' +
     '<span class="tsel-i' + (k ? '' : ' todos') + '">' + ico + '<span class="tsel-n">' + n + '</span></span><span class="tx">' + esc(txt) + '</span></button>';
@@ -330,49 +328,7 @@ function pintarTipos() {
     (gr ? fotoGrande(gr).catch(() => mini) : Promise.resolve(mini))
       .then(u => contorno(u, clave))
       .then(c => { img.src = c; img.removeAttribute('data-cont'); })
-      .catch(() => { img.src = mini; img.classList.add('gris'); });
-  });
-  $('fTipoMenu').querySelectorAll('img[data-svg]').forEach(img => {
-    const id = img.dataset.svg;
-    contornoDibujo(id).then(c => { img.src = c; img.removeAttribute('data-svg'); })
-      .catch(() => { const t = document.createElement('template'); t.innerHTML = flImgIlus(id); img.replaceWith(t.content.firstChild); });
-  });
-}
-// el dibujo del tipo (de la lámina de la página) se pinta en negro en un lienzo, figura por figura (sin pasar por una
-// imagen SVG, que en Safari no deja leer el lienzo), y se le saca el contorno como a las fotos
-function contornoDibujo(id) {
-  const clave = 's:' + id;
-  if (CONTORNOS.has(clave)) return Promise.resolve(CONTORNOS.get(clave));
-  return new Promise((ok, mal) => {
-    try {
-      const sym = document.getElementById('ilus-' + id);
-      if (!sym) throw new Error('sin dibujo');
-      const vb = (sym.getAttribute('viewBox') || '0 0 160 100').split(/[ ,]+/).map(Number), W = 240, k = W / vb[2], H = Math.round(vb[3] * k);
-      const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-      const cx = cv.getContext('2d', { willReadFrequently: true });
-      cx.fillStyle = '#fff'; cx.fillRect(0, 0, W, H);
-      cx.setTransform(k, 0, 0, k, -vb[0] * k, -vb[1] * k);
-      cx.fillStyle = cx.strokeStyle = '#000'; cx.lineCap = cx.lineJoin = 'round';
-      const n = a => parseFloat(a) || 0;
-      for (const el of sym.children) {
-        if (el.classList.contains('il-sh')) continue; // la sombra del piso no es del equipo
-        const at = x => parseFloat(el.getAttribute(x)) || 0, t = el.tagName.toLowerCase(), f = new Path2D();
-        if (t === 'path') f.addPath(new Path2D(el.getAttribute('d') || ''));
-        else if (t === 'rect') { const r = Math.min(at('rx') || at('ry'), at('width') / 2, at('height') / 2); if (f.roundRect) f.roundRect(at('x'), at('y'), at('width'), at('height'), r); else f.rect(at('x'), at('y'), at('width'), at('height')); }
-        else if (t === 'circle') f.arc(at('cx'), at('cy'), at('r'), 0, Math.PI * 2);
-        else if (t === 'ellipse') f.ellipse(at('cx'), at('cy'), at('rx'), at('ry'), 0, 0, Math.PI * 2);
-        else continue;
-        const sw = el.getAttribute('stroke-width');
-        if (sw != null) { cx.lineWidth = n(sw); cx.stroke(f); } // líneas y brazos
-        if (sw == null && el.getAttribute('fill') !== 'none') cx.fill(f);
-      }
-      cx.setTransform(1, 0, 0, 1, 0, 0);
-      const d = cx.getImageData(0, 0, W, H), p = d.data, sil = siluetaContorno(p, W, H, 40, 0.5);
-      if (!sil) throw new Error('sin silueta');
-      for (let i = 0; i < W * H; i++) { p[i * 4] = p[i * 4 + 1] = p[i * 4 + 2] = 55; p[i * 4 + 3] = sil[i]; }
-      cx.putImageData(d, 0, 0);
-      const r = recortarContorno(cv, cx); CONTORNOS.set(clave, r); ok(r);
-    } catch (e) { mal(e); }
+      .catch(() => { img.src = mini; img.classList.add('foto'); });
   });
 }
 // recorta el lienzo al dibujo (quita el borde vacío de la foto) para que el equipo llene el recuadro
@@ -392,7 +348,7 @@ const ICONO_PREF = [['PERSONAL', /\bBYD\b/i]];
 /* (3.46.7) solo el contorno exterior del equipo, vacío por dentro: el fondo es lo que se alcanza desde el borde de la
    foto sin cruzar el equipo; lo demás es la silueta, y se dibuja solo su borde.
    p: RGBA (Uint8ClampedArray) W×H sobre blanco. Devuelve un alfa (Uint8Array) con la línea, o null. */
-function siluetaContorno(p, W, H, tol, bordeMax) {
+function siluetaContorno(p, W, H, tol, bordeMax, soloMascara) {
   tol = tol || 20; bordeMax = bordeMax || 0.14;
   const N = W * H, g = new Float32Array(N), b = new Float32Array(N), m = new Float32Array(N);
   for (let i = 0; i < N; i++) g[i] = 0.299 * p[i * 4] + 0.587 * p[i * 4 + 1] + 0.114 * p[i * 4 + 2];
@@ -472,6 +428,7 @@ function siluetaContorno(p, W, H, tol, bordeMax) {
   let area = 0;
   for (let i = 0; i < N; i++) { f[i] = f[i] && tam[et[i]] >= Math.max(25, mayor * 0.04) ? 1 : 0; area += f[i]; }
   if (area < N * 0.02 || area > N * 0.9) return null; // no se distingue el equipo del fondo
+  if (soloMascara) return { f, m, ref };
   // la línea: el borde de la silueta, de unos pocos píxeles
   let x0 = W, x1 = 0; for (let i = 0; i < N; i++) if (f[i]) { const x = i % W; if (x < x0) x0 = x; if (x > x1) x1 = x; }
   const grueso = Math.max(2, Math.round((x1 - x0 + 1) / 50));
@@ -479,6 +436,23 @@ function siluetaContorno(p, W, H, tol, bordeMax) {
   const al = new Uint8Array(N);
   for (let i = 0; i < N; i++) if (f[i] && !dentro[i]) al[i] = 235;
   return al;
+}
+/* (3.47.1) ícono minimalista: la silueta real del equipo (separada del fondo de su foto), rellena de un solo gris, con
+   el borde suavizado. p: RGBA W×H sobre blanco (se cambia en el mismo arreglo). false si no se separa del fondo. */
+function siluetaSolida(p, W, H) {
+  const k = siluetaContorno(p, W, H, 20, 0.14, true) || siluetaContorno(p, W, H, 34, 0.22, true);
+  if (!k) return false;
+  const f = k.f;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let s = 0, n = 0; // promedio 3×3: borde sin escalones
+    for (let j = -1; j <= 1; j++) for (let q = -1; q <= 1; q++) {
+      const yy = y + j, xx = x + q; if (yy < 0 || yy >= H || xx < 0 || xx >= W) continue;
+      s += f[yy * W + xx]; n++;
+    }
+    const i = (y * W + x) * 4;
+    p[i] = 60; p[i + 1] = 64; p[i + 2] = 67; p[i + 3] = Math.round(255 * s / n);
+  }
+  return true;
 }
 function contorno(url, clave) {
   clave = clave || url;
@@ -492,29 +466,8 @@ function contorno(url, clave) {
         const cx = cv.getContext('2d', { willReadFrequently: true });
         cx.fillStyle = '#fff'; cx.fillRect(0, 0, W, H); cx.drawImage(im, 0, 0, W, H);
         const d = cx.getImageData(0, 0, W, H), p = d.data;
-        const sil = siluetaContorno(p, W, H, 20, 0.14) || siluetaContorno(p, W, H, 34, 0.22);
-        if (sil) {
-          for (let i = 0; i < W * H; i++) { p[i * 4] = p[i * 4 + 1] = p[i * 4 + 2] = 55; p[i * 4 + 3] = sil[i]; }
-          cx.putImageData(d, 0, 0);
-          const r = recortarContorno(cv, cx); CONTORNOS.set(clave, r); ok(r); return;
-        }
-        // fondo revuelto (no se separa el equipo): quedan los bordes de la foto
-        const g = new Float32Array(W * H), b = new Float32Array(W * H);
-        for (let i = 0; i < W * H; i++) g[i] = 0.299 * p[i * 4] + 0.587 * p[i * 4 + 1] + 0.114 * p[i * 4 + 2];
-        for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { let s = 0; for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) s += g[(y + j) * W + x + k]; b[y * W + x] = s / 9; }
-        const m = new Float32Array(W * H); let mx = [];
-        for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
-          const i = y * W + x;
-          const gx = b[i - W + 1] + 2 * b[i + 1] + b[i + W + 1] - b[i - W - 1] - 2 * b[i - 1] - b[i + W - 1];
-          const gy = b[i + W - 1] + 2 * b[i + W] + b[i + W + 1] - b[i - W - 1] - 2 * b[i - W] - b[i - W + 1];
-          m[i] = Math.hypot(gx, gy); if (m[i] > 0) mx.push(m[i]);
-        }
-        mx.sort((a, c) => a - c);
-        const ref = mx.length ? mx[Math.floor(mx.length * 0.995)] || 1 : 1;
-        for (let i = 0; i < W * H; i++) {
-          let v = Math.min(1, m[i] / ref); if (v < 0.18) v = 0;
-          p[i * 4] = p[i * 4 + 1] = p[i * 4 + 2] = 55; p[i * 4 + 3] = Math.round(Math.pow(v, 0.8) * 235);
-        }
+        // (3.47.1) silueta sólida gris del equipo; si la foto tiene un fondo que no se separa, queda la miniatura en gris
+        if (!siluetaSolida(p, W, H)) throw new Error('sin fondo limpio');
         cx.putImageData(d, 0, 0);
         const r = recortarContorno(cv, cx); CONTORNOS.set(clave, r); ok(r);
       } catch (e) { mal(e); }
