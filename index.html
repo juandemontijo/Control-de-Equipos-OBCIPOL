@@ -26,16 +26,19 @@ button,input,select{font:inherit;color:inherit}
 button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .oculto{display:none!important}
 header.top{position:sticky;top:0;z-index:5;background:transparent;color:#fff;padding:calc(12px + var(--sup)) 16px 12px;display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;
-  transition:background .25s,box-shadow .25s,border-radius .25s,padding .3s,-webkit-backdrop-filter .25s,backdrop-filter .25s}
+  transition:background .45s,box-shadow .45s,border-radius .45s,padding .6s cubic-bezier(.22,.61,.36,1),-webkit-backdrop-filter .45s,backdrop-filter .45s}
 /* al bajar, la barra se vuelve vidrio esmerilado del color de la marca */
 header.top.vidrio{background:rgba(206,52,22,.74);-webkit-backdrop-filter:blur(20px) saturate(170%);backdrop-filter:blur(20px) saturate(170%);
   box-shadow:0 10px 30px rgba(120,30,10,.22);border-radius:0 0 26px 26px}
-header.top>img{width:38px;height:38px;flex:none;border-radius:50%;background:#fff;transition:width .3s,height .3s}
-header.top b,header.top small,header.top .ic{transition:font-size .3s,margin .3s,width .3s,height .3s}
+header.top>img{width:38px;height:38px;flex:none;border-radius:50%;background:#fff;transition:width .6s cubic-bezier(.22,.61,.36,1),height .6s cubic-bezier(.22,.61,.36,1)}
+header.top b,header.top small,header.top .ic{transition:font-size .6s cubic-bezier(.22,.61,.36,1),margin .6s cubic-bezier(.22,.61,.36,1),width .6s cubic-bezier(.22,.61,.36,1),height .6s cubic-bezier(.22,.61,.36,1)}
+header.top .tit.fundido{animation:aparece .55s cubic-bezier(.22,.61,.36,1)}
+#q{transition:opacity .2s linear}
+@keyframes aparece{from{opacity:.25}to{opacity:1}}
 /* al bajar más allá del buscador (como las apps de domicilios): la barra se compacta en un renglón y el buscador
    sube y queda fijo dentro de ella */
-header.top .hq{flex:0 0 100%;padding:0 2px 8px;max-height:0;opacity:0;overflow:hidden;transform:translateY(-8px);pointer-events:none;
-  transition:max-height .32s cubic-bezier(.2,.8,.2,1),opacity .22s,transform .32s cubic-bezier(.2,.8,.2,1),margin .32s}
+header.top .hq{flex:0 0 100%;padding:0 2px 8px;max-height:0;opacity:0;overflow:hidden;transform:translateY(22px) scale(.96);pointer-events:none;
+  transition:max-height .65s cubic-bezier(.22,.61,.36,1),opacity .5s cubic-bezier(.22,.61,.36,1),transform .65s cubic-bezier(.22,.61,.36,1),margin .65s cubic-bezier(.22,.61,.36,1)}
 header.top .hq input{width:100%;height:46px;border:0;border-radius:999px;color:var(--texto);padding:0 16px 0 46px;box-shadow:0 6px 18px rgba(90,20,5,.18);
   background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231d1f2a' stroke-width='2.6' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5 20 20'/%3E%3C/svg%3E") no-repeat 16px 50%/20px 20px}
 header.top .hq input:focus{outline:0;box-shadow:0 0 0 3px rgba(255,255,255,.55),0 6px 18px rgba(90,20,5,.18)}
@@ -201,7 +204,7 @@ a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top
 .entrada{max-width:420px;margin:7vh auto 0;background:#fff;border:1px solid rgba(255,255,255,.75);border-radius:30px;padding:30px 26px 26px;text-align:center;box-shadow:0 18px 50px rgba(120,30,10,.12)}
 .entrada img{width:110px;height:110px}
 .entrada img.logoGrande{display:block;width:min(100%,280px);height:auto;margin:0 auto 22px}
-.logoMovil{display:block;text-align:center;margin:0 0 12px;background:#fff;border:1px solid rgba(255,255,255,.7);border-radius:24px;padding:10px;box-shadow:0 10px 28px rgba(90,30,15,.10)}
+.logoMovil{display:block;text-align:center;margin:0 0 12px;transform-origin:50% 100%;will-change:transform,opacity;background:#fff;border:1px solid rgba(255,255,255,.7);border-radius:24px;padding:10px;box-shadow:0 10px 28px rgba(90,30,15,.10)}
 .logoMovil img{width:min(62%,210px);height:auto;display:block;margin:0 auto}
 .entrada h1{font-size:22px;margin:0 0 6px;letter-spacing:-.01em}
 .entrada p{color:var(--gris);margin:0 0 18px}
@@ -252,7 +255,7 @@ a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top
 </header>
 <div class="menu oculto" id="menu" role="menu">
   <button id="mOlvidar" role="menuitem">Olvidar la clave en este equipo</button>
-  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.45.4 · solo lectura · datos cifrados</div>
+  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.45.5 · solo lectura · datos cifrados</div>
 </div>
 <main>
   <div id="msg"></div>

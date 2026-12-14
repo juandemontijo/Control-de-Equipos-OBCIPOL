@@ -560,9 +560,23 @@ async function arrancar() {
       c = compacto ? y > fondoQ - alto - 24 : y > fondoQ - alto;
     }
     if (document.activeElement === q2) c = true; // mientras se escribe arriba, no se esconde
+    // el logo de OBCIPOL se achica y se desvanece a medida que se baja (ligado al desplazamiento)
+    const logo = document.querySelector('.logoMovil');
+    if (logo && logo.offsetHeight) {
+      const p = Math.min(1, Math.max(0, y / (logo.offsetHeight * 0.9)));
+      const e = p * p * (3 - 2 * p); // suave al empezar y al terminar
+      logo.style.transform = 'translateY(' + (e * 18).toFixed(1) + 'px) scale(' + (1 - 0.22 * e).toFixed(3) + ')';
+      logo.style.opacity = (1 - e).toFixed(3);
+    }
+    // el buscador de la página se desvanece al acercarse a la barra, mientras aparece el de arriba
+    if (!$('vDatos').classList.contains('oculto')) {
+      const d = q.getBoundingClientRect().top - barra.getBoundingClientRect().bottom;
+      q.style.opacity = c ? '0' : Math.min(1, Math.max(0.15, d / 70)).toFixed(2);
+    }
     if (c !== compacto) {
       compacto = c;
       barra.classList.toggle('compacto', c);
+      const t = barra.querySelector('.tit'); t.classList.remove('fundido'); void t.offsetWidth; t.classList.add('fundido');
       hq.setAttribute('aria-hidden', c ? 'false' : 'true');
       q2.tabIndex = c ? 0 : -1;
       if (c) q2.value = q.value;
