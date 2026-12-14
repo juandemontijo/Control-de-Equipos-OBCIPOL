@@ -97,11 +97,18 @@ async function cargar(manual) {
       }
     }
     if (!datos.fotos && !conFoto) { V.fotos = {}; V.fotosVer = ''; }
+    // actualización automática (3.46.7): si cambió algo, se repinta solo, también la ficha abierta
+    const firma = x => JSON.stringify(Object.assign({}, x, { generado: 0 }));
+    const cambio = !!V.datos && firma(V.datos) !== firma(datos);
+    const eqAntes = V.datos && FICHA_ID ? JSON.stringify(V.datos.equipos.find(x => x.id === FICHA_ID) || null) : '';
     V.datos = datos; V.ultimaCarga = Date.now(); V.reintentoClave = false;
     guardarCopia('datos', sobre);
     mensaje('');
     mostrarDatos();
+    if (eqAntes) refrescarFicha(eqAntes);
     if (manual) aviso('Datos actualizados');
+    else if (cambio) aviso('Datos actualizados automáticamente');
+    nuevaVersion(datos);
   } catch (e) {
     if (e instanceof ClaveMala) {
       // antes de olvidar la clave, se vuelve a intentar con los datos recién bajados (pudo ser una falla pasajera)
@@ -114,6 +121,27 @@ async function cargar(manual) {
       if (!V.datos && !V.llave) pedirClave();
     } else { if (!V.datos && !V.llave) pedirClave(); mensaje(esc(e.message), e.sinDatos ? 'av' : 'err'); }
   } finally { V.cargando = false; $('btnAct').classList.remove('girando'); }
+}
+// la ficha abierta se vuelve a pintar con los datos nuevos, en el mismo punto (no si hay un archivo abierto encima)
+function refrescarFicha(antes) {
+  const dlg = $('ficha');
+  if (!dlg || !dlg.open || VER || !FICHA_ID) return;
+  const e = V.datos.equipos.find(x => x.id === FICHA_ID);
+  if (!e) { cerrarVentana(dlg); return; }
+  if (JSON.stringify(e) === antes) return;
+  const c = $('fCuerpo'), y = c.scrollTop;
+  abrirFicha(FICHA_ID);
+  c.scrollTop = y;
+}
+// el programa subió un visor nuevo: la página se recarga sola una vez (ya no hay que cerrarla y abrirla) (3.46.7)
+function nuevaVersion(d) {
+  if (!d || !d.programa || !CFG.programa || d.programa === CFG.programa) return;
+  const k = 'visor-recarga-' + d.programa;
+  try { if (sessionStorage.getItem(k)) return; } catch (e) { return; }
+  if (($('ficha') && $('ficha').open) || ($('formato') && $('formato').open)) return; // se espera a que cierre la ventana
+  try { sessionStorage.setItem(k, '1'); } catch (e) { return; }
+  aviso('Hay una versión nueva del visor: cargándola…');
+  setTimeout(() => location.reload(), 900);
 }
 async function recuperarCopia() {
   if (!V.llave) return;
@@ -287,7 +315,10 @@ function pintarTipos() {
       const e0 = con[0], g = V.datos.grandes && V.datos.grandes[e0.id], clave = 'g:' + (g || fs[e0.id]), c = CONTORNOS.get(clave);
       return '<img class="tsel-f" alt=""' + (c ? ' src="' + esc(c) + '"' : ' data-cont="' + esc(clave) + '" data-mini="' + esc(fs[e0.id]) + '"' + (g ? ' data-gr="' + esc(g) + '"' : '')) + '>';
     }
-    let id = 'generico'; try { id = flIlusId(de[0]); } catch (x) { /* genérico */ } return flImgIlus(id);
+    // sin foto: el contorno del dibujo del tipo, también vacío por dentro (3.46.7)
+    let id = 'generico'; try { id = flIlusId(de[0]); } catch (x) { /* genérico */ }
+    const cs = CONTORNOS.get('s:' + id);
+    return cs ? '<img class="tsel-f" alt="" src="' + esc(cs) + '">' : '<img class="tsel-f" alt="" data-svg="' + esc(id) + '">';
   };
   const op = (k, txt, ico, n) => '<button type="button" class="tsel-o" role="option" data-tipo="' + esc(k) + '" aria-selected="' + (k === (V.tipo || '')) + '">' +
     '<span class="tsel-i' + (k ? '' : ' todos') + '">' + ico + '<span class="tsel-n">' + n + '</span></span><span class="tx">' + esc(txt) + '</span></button>';
@@ -301,6 +332,48 @@ function pintarTipos() {
       .then(c => { img.src = c; img.removeAttribute('data-cont'); })
       .catch(() => { img.src = mini; img.classList.add('gris'); });
   });
+  $('fTipoMenu').querySelectorAll('img[data-svg]').forEach(img => {
+    const id = img.dataset.svg;
+    contornoDibujo(id).then(c => { img.src = c; img.removeAttribute('data-svg'); })
+      .catch(() => { const t = document.createElement('template'); t.innerHTML = flImgIlus(id); img.replaceWith(t.content.firstChild); });
+  });
+}
+// el dibujo del tipo (de la lámina de la página) se pinta en negro en un lienzo, figura por figura (sin pasar por una
+// imagen SVG, que en Safari no deja leer el lienzo), y se le saca el contorno como a las fotos
+function contornoDibujo(id) {
+  const clave = 's:' + id;
+  if (CONTORNOS.has(clave)) return Promise.resolve(CONTORNOS.get(clave));
+  return new Promise((ok, mal) => {
+    try {
+      const sym = document.getElementById('ilus-' + id);
+      if (!sym) throw new Error('sin dibujo');
+      const vb = (sym.getAttribute('viewBox') || '0 0 160 100').split(/[ ,]+/).map(Number), W = 240, k = W / vb[2], H = Math.round(vb[3] * k);
+      const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      const cx = cv.getContext('2d', { willReadFrequently: true });
+      cx.fillStyle = '#fff'; cx.fillRect(0, 0, W, H);
+      cx.setTransform(k, 0, 0, k, -vb[0] * k, -vb[1] * k);
+      cx.fillStyle = cx.strokeStyle = '#000'; cx.lineCap = cx.lineJoin = 'round';
+      const n = a => parseFloat(a) || 0;
+      for (const el of sym.children) {
+        if (el.classList.contains('il-sh')) continue; // la sombra del piso no es del equipo
+        const at = x => parseFloat(el.getAttribute(x)) || 0, t = el.tagName.toLowerCase(), f = new Path2D();
+        if (t === 'path') f.addPath(new Path2D(el.getAttribute('d') || ''));
+        else if (t === 'rect') { const r = Math.min(at('rx') || at('ry'), at('width') / 2, at('height') / 2); if (f.roundRect) f.roundRect(at('x'), at('y'), at('width'), at('height'), r); else f.rect(at('x'), at('y'), at('width'), at('height')); }
+        else if (t === 'circle') f.arc(at('cx'), at('cy'), at('r'), 0, Math.PI * 2);
+        else if (t === 'ellipse') f.ellipse(at('cx'), at('cy'), at('rx'), at('ry'), 0, 0, Math.PI * 2);
+        else continue;
+        const sw = el.getAttribute('stroke-width');
+        if (sw != null) { cx.lineWidth = n(sw); cx.stroke(f); } // líneas y brazos
+        if (sw == null && el.getAttribute('fill') !== 'none') cx.fill(f);
+      }
+      cx.setTransform(1, 0, 0, 1, 0, 0);
+      const d = cx.getImageData(0, 0, W, H), p = d.data, sil = siluetaContorno(p, W, H, 40, 0.5);
+      if (!sil) throw new Error('sin silueta');
+      for (let i = 0; i < W * H; i++) { p[i * 4] = p[i * 4 + 1] = p[i * 4 + 2] = 55; p[i * 4 + 3] = sil[i]; }
+      cx.putImageData(d, 0, 0);
+      const r = recortarContorno(cv, cx); CONTORNOS.set(clave, r); ok(r);
+    } catch (e) { mal(e); }
+  });
 }
 // recorta el lienzo al dibujo (quita el borde vacío de la foto) para que el equipo llene el recuadro
 function recortarContorno(cv, cx) {
@@ -313,9 +386,100 @@ function recortarContorno(cv, cx) {
   c2.getContext('2d').drawImage(cv, x0, y0, c2.width, c2.height, 0, 0, c2.width, c2.height);
   return c2.toDataURL('image/png');
 }
-/* (3.46.5) el contorno de la foto real: bordes de la imagen (Sobel) en gris con transparencia, sin el interior */
+/* el contorno de la foto real, en gris con transparencia: desde la 3.46.7 solo la línea exterior, vacía por dentro */
 const CONTORNOS = new Map();
 const ICONO_PREF = [['PERSONAL', /\bBYD\b/i]];
+/* (3.46.7) solo el contorno exterior del equipo, vacío por dentro: el fondo es lo que se alcanza desde el borde de la
+   foto sin cruzar el equipo; lo demás es la silueta, y se dibuja solo su borde.
+   p: RGBA (Uint8ClampedArray) W×H sobre blanco. Devuelve un alfa (Uint8Array) con la línea, o null. */
+function siluetaContorno(p, W, H, tol, bordeMax) {
+  tol = tol || 20; bordeMax = bordeMax || 0.14;
+  const N = W * H, g = new Float32Array(N), b = new Float32Array(N), m = new Float32Array(N);
+  for (let i = 0; i < N; i++) g[i] = 0.299 * p[i * 4] + 0.587 * p[i * 4 + 1] + 0.114 * p[i * 4 + 2];
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { let s = 0; for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) s += g[(y + j) * W + x + k]; b[y * W + x] = s / 9; }
+  const mx = [];
+  for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
+    const i = y * W + x;
+    const gx = b[i - W + 1] + 2 * b[i + 1] + b[i + W + 1] - b[i - W - 1] - 2 * b[i - 1] - b[i + W - 1];
+    const gy = b[i + W - 1] + 2 * b[i + W] + b[i + W + 1] - b[i - W - 1] - 2 * b[i - W] - b[i - W + 1];
+    m[i] = Math.hypot(gx, gy); if (m[i] > 0) mx.push(m[i]);
+  }
+  mx.sort((a, c) => a - c);
+  const ref = mx.length ? mx[Math.floor(mx.length * 0.995)] || 1 : 1;
+  // color del fondo: mediana del borde de la foto
+  const bord = [[], [], []];
+  for (let x = 0; x < W; x++) for (const y of [0, H - 1]) for (let c = 0; c < 3; c++) bord[c].push(p[(y * W + x) * 4 + c]);
+  for (let y = 0; y < H; y++) for (const x of [0, W - 1]) for (let c = 0; c < 3; c++) bord[c].push(p[(y * W + x) * 4 + c]);
+  const fondo = bord.map(l => l.sort((a, c) => a - c)[l.length >> 1]);
+  // «pared»: lo que no es del color del fondo o tiene un borde; se engruesa un píxel para tapar rendijas del contorno
+  const pared = new Uint8Array(N);
+  for (let i = 0; i < N; i++) {
+    const dr = p[i * 4] - fondo[0], dg = p[i * 4 + 1] - fondo[1], db = p[i * 4 + 2] - fondo[2];
+    pared[i] = dr * dr + dg * dg + db * db >= tol * tol || m[i] >= ref * bordeMax ? 1 : 0;
+  }
+  const muro = new Uint8Array(N);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let v = 0;
+    for (let j = -1; j <= 1 && !v; j++) for (let k = -1; k <= 1; k++) { const yy = y + j, xx = x + k; if (yy >= 0 && yy < H && xx >= 0 && xx < W && pared[yy * W + xx]) { v = 1; break; } }
+    muro[y * W + x] = v;
+  }
+  const pareceFondo = i => !muro[i];
+  // el fondo es lo que se alcanza desde el borde sin cruzar el equipo
+  const fuera = new Uint8Array(N), cola = new Int32Array(N); let a = 0, z = 0;
+  const meter = i => { if (!fuera[i] && pareceFondo(i)) { fuera[i] = 1; cola[z++] = i; } };
+  for (let x = 0; x < W; x++) { meter(x); meter((H - 1) * W + x); }
+  for (let y = 0; y < H; y++) { meter(y * W); meter(y * W + W - 1); }
+  while (a < z) {
+    const i = cola[a++], x = i % W;
+    if (x > 0) meter(i - 1); if (x < W - 1) meter(i + 1); if (i >= W) meter(i - W); if (i < N - W) meter(i + W);
+  }
+  let f = new Uint8Array(N); for (let i = 0; i < N; i++) f[i] = fuera[i] ? 0 : 1;
+  const crecer = (s, val) => { // val 1: dilata, 0: erosiona (3×3)
+    const o = new Uint8Array(N);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      let r = val ? 0 : 1;
+      for (let j = -1; j <= 1 && r !== val; j++) for (let k = -1; k <= 1; k++) {
+        const yy = y + j, xx = x + k, v = (yy < 0 || yy >= H || xx < 0 || xx >= W) ? 0 : s[yy * W + xx];
+        if (v === val) { r = val; break; }
+      }
+      o[y * W + x] = r;
+    }
+    return o;
+  };
+  f = crecer(crecer(f, 1), 0); // cierra rendijas
+  // suaviza el borde (mayoría en 5×5), para que la línea no quede en escalones
+  for (let r = 0; r < 2; r++) {
+    const o = new Uint8Array(N);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      let s = 0, n = 0;
+      for (let j = -2; j <= 2; j++) for (let k = -2; k <= 2; k++) { const yy = y + j, xx = x + k; if (yy >= 0 && yy < H && xx >= 0 && xx < W) { s += f[yy * W + xx]; n++; } }
+      o[y * W + x] = s * 2 > n ? 1 : 0;
+    }
+    f = o;
+  }
+  // solo las piezas grandes (quita polvo y sombras sueltas)
+  const et = new Int32Array(N).fill(-1), tam = [];
+  for (let s = 0; s < N; s++) {
+    if (!f[s] || et[s] >= 0) continue;
+    const id = tam.length; let n = 0; a = 0; z = 0; cola[z++] = s; et[s] = id;
+    while (a < z) {
+      const i = cola[a++], x = i % W; n++;
+      for (const v of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) if (v >= 0 && v < N && f[v] && et[v] < 0) { et[v] = id; cola[z++] = v; }
+    }
+    tam.push(n);
+  }
+  const mayor = Math.max(0, ...tam);
+  let area = 0;
+  for (let i = 0; i < N; i++) { f[i] = f[i] && tam[et[i]] >= Math.max(25, mayor * 0.04) ? 1 : 0; area += f[i]; }
+  if (area < N * 0.02 || area > N * 0.9) return null; // no se distingue el equipo del fondo
+  // la línea: el borde de la silueta, de unos pocos píxeles
+  let x0 = W, x1 = 0; for (let i = 0; i < N; i++) if (f[i]) { const x = i % W; if (x < x0) x0 = x; if (x > x1) x1 = x; }
+  const grueso = Math.max(2, Math.round((x1 - x0 + 1) / 50));
+  let dentro = f; for (let k = 0; k < grueso; k++) dentro = crecer(dentro, 0);
+  const al = new Uint8Array(N);
+  for (let i = 0; i < N; i++) if (f[i] && !dentro[i]) al[i] = 235;
+  return al;
+}
 function contorno(url, clave) {
   clave = clave || url;
   if (CONTORNOS.has(clave)) return Promise.resolve(CONTORNOS.get(clave));
@@ -327,7 +491,15 @@ function contorno(url, clave) {
         const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
         const cx = cv.getContext('2d', { willReadFrequently: true });
         cx.fillStyle = '#fff'; cx.fillRect(0, 0, W, H); cx.drawImage(im, 0, 0, W, H);
-        const d = cx.getImageData(0, 0, W, H), p = d.data, g = new Float32Array(W * H), b = new Float32Array(W * H);
+        const d = cx.getImageData(0, 0, W, H), p = d.data;
+        const sil = siluetaContorno(p, W, H, 20, 0.14) || siluetaContorno(p, W, H, 34, 0.22);
+        if (sil) {
+          for (let i = 0; i < W * H; i++) { p[i * 4] = p[i * 4 + 1] = p[i * 4 + 2] = 55; p[i * 4 + 3] = sil[i]; }
+          cx.putImageData(d, 0, 0);
+          const r = recortarContorno(cv, cx); CONTORNOS.set(clave, r); ok(r); return;
+        }
+        // fondo revuelto (no se separa el equipo): quedan los bordes de la foto
+        const g = new Float32Array(W * H), b = new Float32Array(W * H);
         for (let i = 0; i < W * H; i++) g[i] = 0.299 * p[i * 4] + 0.587 * p[i * 4 + 1] + 0.114 * p[i * 4 + 2];
         for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { let s = 0; for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) s += g[(y + j) * W + x + k]; b[y * W + x] = s / 9; }
         const m = new Float32Array(W * H); let mx = [];
