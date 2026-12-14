@@ -25,12 +25,12 @@ html,body{margin:0;color:var(--texto);font:15px/1.4 -apple-system,BlinkMacSystem
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .oculto{display:none!important}
-header.top{position:sticky;top:0;z-index:5;background:transparent;color:#fff;padding:calc(12px + var(--sup)) 16px 12px;display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;
+header.top{position:sticky;top:0;z-index:5;background:transparent;color:#fff;padding:calc(16px + var(--sup)) 16px 12px;display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;
   transition:background .45s,box-shadow .45s,border-radius .45s,padding .6s cubic-bezier(.22,.61,.36,1),-webkit-backdrop-filter .45s,backdrop-filter .45s}
 /* al bajar, la barra se vuelve vidrio esmerilado del color de la marca */
 header.top.vidrio{background:rgba(206,52,22,.74);-webkit-backdrop-filter:blur(20px) saturate(170%);backdrop-filter:blur(20px) saturate(170%);
   box-shadow:0 10px 30px rgba(120,30,10,.22);border-radius:0 0 26px 26px}
-header.top>.logoV{position:relative;width:38px;height:38px;flex:none;border-radius:50%;background:#fff;overflow:hidden;isolation:isolate;transition:width .6s cubic-bezier(.22,.61,.36,1),height .6s cubic-bezier(.22,.61,.36,1)}
+header.top>.logoV{position:relative;width:46px;height:46px;box-shadow:0 2px 8px rgba(120,30,10,.25);flex:none;border-radius:50%;background:#fff;overflow:hidden;isolation:isolate;transition:width .6s cubic-bezier(.22,.61,.36,1),height .6s cubic-bezier(.22,.61,.36,1)}
 .logoV img{display:block;width:100%;height:100%;border-radius:50%}
 /* (3.47.6) anillo con eco tipo radar: un solo pulso blanco nace en el centro como circulo, se abre en el ovalo del logo
    y llega al borde como circulo, con un trazo tenue que lo acompana por fuera; al tocar la circunferencia nace el siguiente (5 s) */
@@ -282,8 +282,12 @@ a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top
 .entrada{max-width:420px;margin:7vh auto 0;background:#fff;border:1px solid rgba(255,255,255,.75);border-radius:30px;padding:30px 26px 26px;text-align:center;box-shadow:0 18px 50px rgba(120,30,10,.12)}
 .entrada img{width:110px;height:110px}
 .entrada img.logoGrande{display:block;width:min(100%,280px);height:auto;margin:0 auto 22px}
-.logoMovil{display:block;text-align:center;margin:0 0 12px;transform-origin:50% 100%;will-change:transform,opacity;background:#fff;border:1px solid rgba(255,255,255,.7);border-radius:24px;padding:10px;box-shadow:0 10px 28px rgba(90,30,15,.10)}
-.logoMovil img{width:min(62%,210px);height:auto;display:block;margin:0 auto}
+/* (3.47.7) el logo de OBCIPOL sin cuadro blanco: el ovalo recortado (logo-obcipol.png) con un aro blanco luminoso */
+.logoMovil{display:block;text-align:center;margin:10px 0 18px;transform-origin:50% 100%;will-change:transform,opacity}
+.logoMovil .aroLogo{position:relative;display:block;width:min(78%,360px);margin:0 auto}
+.logoMovil img.lema{width:min(78%,360px);margin:14px auto 0}
+.logoMovil img{position:relative;z-index:1;width:100%;height:auto;display:block}
+.logoMovil .aroLogo::before{content:"";position:absolute;left:-3.5%;right:-3.5%;top:-9%;bottom:-9%;border-radius:50%;pointer-events:none;border:2.5px solid #fff;box-shadow:0 0 14px 3px rgba(255,255,255,.85),inset 0 0 10px 2px rgba(255,255,255,.7)}
 .entrada h1{font-size:22px;margin:0 0 6px;letter-spacing:-.01em}
 .entrada p{color:var(--gris);margin:0 0 18px}
 .btn{border:0;border-radius:999px;background:linear-gradient(135deg,#ea3d12,#c9290a);color:#fff;font-weight:700;padding:12px 18px;min-height:48px;font-size:16px;box-shadow:0 6px 16px rgba(200,40,10,.25)}
@@ -333,7 +337,7 @@ a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top
 </header>
 <div class="menu oculto" id="menu" role="menu">
   <button id="mOlvidar" role="menuitem">Olvidar la clave en este equipo</button>
-  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.47.6 · solo lectura · datos cifrados</div>
+  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.47.7 · solo lectura · datos cifrados</div>
 </div>
 <main>
   <div id="msg"></div>
@@ -349,7 +353,7 @@ a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top
     </form>
   </section>
   <section id="vDatos" class="oculto">
-    <div class="logoMovil"><img src="logo-obcipol.jpg" alt="OBCIPOL · Solución Integral de Ingeniería"></div>
+    <div class="logoMovil"><span class="aroLogo"><img src="logo-obcipol-ovalo.png" alt="OBCIPOL" decoding="async"></span><img class="lema" src="logo-obcipol-lema.png" alt="Solución Integral de Ingeniería" decoding="async"></div>
     <div class="res" id="res"></div>
     <div class="filtros">
       <input id="q" type="search" placeholder="Buscar placa, marca, modelo, serie…" autocomplete="off" aria-label="Buscar">
