@@ -218,17 +218,15 @@ function pintarResumen() {
 }
 const SIT_TXT = { operativo: 'Operativo', inoperativo: 'Inoperativo', vendido: 'Vendido' };
 function textoMto(e) {
-  const u = e.unidad === 'h' ? 'h' : 'km', med = e.unidad === 'h' ? 'horómetro' : 'odómetro';
-  if (e.situacion !== 'operativo') return (SIT_TXT[e.situacion] || e.situacion) + ': sin seguimiento de mantenimiento';
-  if (!e.unidad || e.mtoMotivo === 'sin_control') return 'Sin control de mantenimiento';
-  if (e.mtoMotivo === 'sin_lectura') return 'Sin lectura: falta el ' + med + ' en el libro';
-  if (e.mtoMotivo === 'sin_programa') return 'Sin programar: el libro no trae el próximo mantenimiento';
+  // (3.46.0) solo lo que tiene registro: sin lectura, sin programa o sin control no se muestra nada
+  const u = e.unidad === 'h' ? 'h' : 'km';
+  if (e.situacion !== 'operativo' || !e.unidad || e.mtoMotivo) return '';
   if (e.faltan != null) return e.faltan < 0 ? 'Mantenimiento pasado por ' + fmtN(-e.faltan) + ' ' + u : e.faltan === 0 ? 'Le toca el mantenimiento ahora' : 'Faltan ' + fmtN(e.faltan) + ' ' + u + ' para el mantenimiento';
-  return 'Sin datos de mantenimiento';
+  return '';
 }
 function textoDocs(e) {
   const ds = (e.docs || []).filter(d => d.dias != null).sort((a, b) => a.dias - b.dias);
-  if (!ds.length) return (e.docs || []).length ? 'Documentos sin fecha' : '';
+  if (!ds.length) return ''; // (3.46.0) documentos sin fecha: no se muestran
   const d = ds[0];
   return d.nombre + (d.dias < 0 ? ' vencido hace ' + (-d.dias) + ' días' : d.dias === 0 ? ' vence hoy' : ' vence en ' + d.dias + ' días');
 }
@@ -274,6 +272,28 @@ function pintarTipos() {
   const ks = Object.keys(cuenta).sort((a, b) => plural(nombre[a]).localeCompare(plural(nombre[b]), 'es'));
   if (V.tipo && !cuenta[V.tipo]) V.tipo = '';
   $('fTipo').innerHTML = '<option value="">Todos los tipos</option>' + ks.map(k => '<option value="' + esc(k) + '"' + (k === V.tipo ? ' selected' : '') + '>' + esc(plural(nombre[k])) + ' (' + cuenta[k] + ')</option>').join('');
+  // (3.46.1) la lista propia: el dibujo del tipo con cuántos hay dentro de él
+  let total = 0; ks.forEach(k => { total += cuenta[k]; });
+  // el ícono de cada tipo es la foto real de uno de sus equipos (la del modelo más común), en gris; sin foto, la silueta
+  const ilus = k => {
+    const de = V.datos.equipos.filter(x => tipoClave(x) === k), fs = V.fotos || {};
+    const cnt = {}; de.forEach(x => { if (fs[x.id]) { const m = norm((x.marca || '') + ' ' + (x.modelo || '')); cnt[m] = (cnt[m] || 0) + 1; } });
+    const con = de.filter(x => fs[x.id]).sort((a, b) => (cnt[norm((b.marca || '') + ' ' + (b.modelo || ''))] || 0) - (cnt[norm((a.marca || '') + ' ' + (a.modelo || ''))] || 0));
+    if (con.length) return '<img class="tsel-f" src="' + esc(fs[con[0].id]) + '" alt="" decoding="async">';
+    let id = 'generico'; try { id = flIlusId(de[0]); } catch (x) { /* genérico */ } return flImgIlus(id);
+  };
+  const op = (k, txt, ico, n) => '<button type="button" class="tsel-o" role="option" data-tipo="' + esc(k) + '" aria-selected="' + (k === (V.tipo || '')) + '">' +
+    '<span class="tsel-i' + (k ? '' : ' todos') + '">' + ico + '<span class="tsel-n">' + n + '</span></span><span class="tx">' + esc(txt) + '</span></button>';
+  $('fTipoMenu').innerHTML = op('', 'Todos los tipos', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>', total) +
+    ks.map(k => op(k, plural(nombre[k]), ilus(k), cuenta[k])).join('');
+  $('fTipoTxt').textContent = V.tipo ? plural(nombre[V.tipo]) : 'Todos los tipos';
+}
+function menuTipos(abrir) {
+  const m = $('fTipoMenu'), b = $('fTipoBtn');
+  if (abrir == null) abrir = m.classList.contains('oculto');
+  m.classList.toggle('oculto', !abrir);
+  b.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+  if (abrir) { const s = m.querySelector('[aria-selected=true]') || m.querySelector('.tsel-o'); if (s) { s.focus({ preventScroll: true }); s.scrollIntoView({ block: 'nearest' }); } }
 }
 function filtrados() {
   const q = norm($('q').value), cat = $('fCat').value, sit = $('fSit').value, tipo = V.tipo || '';
@@ -293,8 +313,9 @@ function pintar() {
       '<div class="img">' + imagenEq(e) + '</div><div style="min-width:0">' +
       '<div class="pl"><i class="pt ' + esc(e.semaforo) + '" title="' + esc(SEM_TXT[e.semaforo] || '') + '"></i>' + esc(e.placa) + '</div>' +
       '<div class="md">' + esc([e.tipo, [e.marca, e.modelo].filter(Boolean).join(' '), e.anio].filter(Boolean).join(' · ')) + (e.situacion !== 'operativo' ? ' · <b>' + esc(SIT_TXT[e.situacion] || e.situacion) + '</b>' : '') + '</div>' +
-      (e.mtoOculto ? '' : '<div class="ln"><i class="pt ' + esc(e.mto) + '"></i><span>' + esc(textoMto(e)) + '</span></div>') +
+      (e.mtoOculto || !textoMto(e) ? '' : '<div class="ln"><i class="pt ' + esc(e.mto) + '"></i><span>' + esc(textoMto(e)) + '</span></div>') +
       (dt ? '<div class="ln"><i class="pt ' + esc(e.docEstado) + '"></i><span>' + esc(dt) + '</span></div>' : '') +
+      (e.grua && e.situacion === 'operativo' && e.grua.faltan != null ? '<div class="ln"><i class="pt ' + esc(e.grua.estado) + '"></i><span>' + esc(textoGrua(e.grua)) + '</span></div>' : '') +
       (ub ? '<div class="ub">📍 ' + ub + '</div>' : '') + '</div></button>';
   }).join('') : '<div class="vacio">Ningún equipo coincide con la búsqueda.</div>';
   cargarGrandes($('lista'));
@@ -310,7 +331,8 @@ function diaCorto(f) {
 function menosDias(f, n) { const d = new Date(f + 'T12:00:00'); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); }
 function usoHtml(e) {
   const l = (e.uso || []).filter(d => d && d.f);
-  if (!l.length) return '';
+  // (3.46.0) lo que no tiene registro no se muestra: sin ningún día trabajado, no hay sección
+  if (!l.some(d => !d.x && d.v > 0)) return '';
   const u = e.unidad === 'h' ? 'h' : 'km', hoy = hoyCO();
   const val = d => d.x ? null : d.v;
   const desde = n => l.filter(d => d.f >= menosDias(hoy, n - 1) && d.f <= hoy && !d.x);
@@ -366,12 +388,62 @@ const ICO_HM = {
 };
 function histHtml(e) {
   const l = e.histMto || [];
-  if (!l.length) return e.hist ? '<div class="sec" id="secHist">Mantenimientos ejecutados</div><div class="uso-nota">Todavía no hay mantenimientos registrados de este equipo. Aparecen aquí al guardar un formato MM-F-33 en el programa o al generar su bitácora MM-F-04.</div>' : '';
+  if (!l.length) return ''; // (3.46.0) sin mantenimientos registrados, la sección no aparece
   return '<div class="sec" id="secHist">Mantenimientos ejecutados</div><div class="hm-g">' + l.map((m, i) => {
     const t = m.fuente === 'HSE-F-02' ? 'hse' : m.ver && m.ver.tipo === 'pdf' ? 'pdf' : (m.fuente === 'MM-F-33' ? 'mm33' : 'mm04');
     return '<button type="button" class="hm-tile ' + t + '" data-ver="' + i + '" aria-label="' + esc(FMT.rotulo(m).texto + ' del ' + FMT.fecha(m.fecha)) + '">' +
       '<span class="ico">' + ICO_HM[t] + '</span><b>' + esc(FMT.fecha(m.fecha)) + '</b><small>' + esc(m.fuente) + '</small></button>';
   }).join('') + '</div>';
+}
+// ---- certificados y grúa (3.46.0)
+const ICO_CERT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5.5c0 4.3-3 7.6-7 9.5-4-1.9-7-5.2-7-9.5V6z"/><path d="M8.8 12.2l2.2 2.2 4.4-4.6"/></svg>';
+function textoGrua(g) {
+  if (g.faltan == null) return 'Grúa: sin lectura del horómetro';
+  return 'Grúa: ' + (g.faltan < 0 ? 'mantenimiento pasado por ' + fmtN(-g.faltan) + ' h' : g.faltan === 0 ? 'le toca el mantenimiento' : 'faltan ' + fmtN(g.faltan) + ' h para el mantenimiento') + (g.prox != null ? ' de ' + fmtN(g.prox) + ' h' : '');
+}
+function diasHasta(f) { const t = Date.parse(f + 'T00:00:00'); if (isNaN(t)) return null; const h = new Date(); h.setHours(0, 0, 0, 0); return Math.round((t - h) / 864e5); }
+function estadoVence(f) {
+  const n = diasHasta(f); if (n == null) return 'gris';
+  const u = (V.datos && V.datos.umbrales) || {};
+  return n < (u.docRojo ?? 7) ? 'rojo' : n < (u.docAmarillo ?? 30) ? 'amarillo' : 'verde';
+}
+function textoVence(f) {
+  const n = diasHasta(f); if (n == null) return 'sin fecha de vencimiento';
+  return 'vence ' + fmtF(f) + ' · ' + (n < 0 ? 'vencido hace ' + (-n) + ' días' : n === 0 ? 'hoy' : 'faltan ' + n + ' días');
+}
+function gruaHtml(e) {
+  const g = e.grua; if (!g || (g.lectura == null && g.ult == null && g.prox == null && !g.doc)) return '';
+  let h = '<div class="sec">Grúa (brazo hidráulico) · mantenimiento</div><table class="dt">' +
+    (g.faltan != null ? fila('Estado', '<i class="pt ' + esc(g.estado) + '"></i> ' + esc(textoGrua(g))) : '') +
+    fila('Horómetro de la grúa', g.lectura != null ? esc(fmtN(g.lectura) + ' h') + (g.lecturaFecha ? ' · ' + esc(fmtF(g.lecturaFecha)) : '') + (g.lecturaVieja ? ' <b>(lectura vieja)</b>' : '') : '') +
+    fila('Último mantenimiento', g.ult != null ? esc(fmtN(g.ult) + ' h') + (g.ultFecha ? ' · ' + esc(fmtF(g.ultFecha)) : '') : '') +
+    fila('Próximo mantenimiento', g.prox != null ? esc(fmtN(g.prox) + ' h') : '') + '</table>';
+  if (g.nota) h += '<div class="uso-nota">' + esc(g.nota) + '</div>';
+  if (g.doc) h += '<div class="hm-g"><button type="button" class="hm-tile pdf" data-gdoc="1" aria-label="Informe del último mantenimiento de la grúa"><span class="ico">' + ICO_HM.pdf + '</span><b>' + esc(fmtF(g.ultFecha) || 'Informe') + '</b><small>Informe</small></button></div>';
+  return h;
+}
+function certsHtml(e) {
+  // (3.46.0) solo los certificados con algo registrado (una fecha o un PDF)
+  const l = (e.certs || []).map((c, ci) => Object.assign({}, c, { ci, docs: (c.docs || []).map((d, di) => Object.assign({ di }, d)).filter(d => d.vence || d.emitido || d.doc) })).filter(c => c.docs.length);
+  if (!l.length) return '';
+  return '<div class="sec" id="secCert">Certificados</div>' + l.map((c, ci) => {
+    const est = c.vence ? estadoVence(c.vence) : 'gris';
+    return '<div class="ct"><div class="ct-h"><i class="pt ' + est + '"></i><b>' + esc(c.nombre) + '</b><small>' + esc(c.vence ? textoVence(c.vence) : 'sin fecha de vencimiento') + '</small></div>' +
+      '<div class="ct-g">' + c.docs.map((d, di) => {
+        const ed = d.vence ? estadoVence(d.vence) : 'gris';
+        return '<button type="button" class="ct-d' + (d.doc ? '' : ' sin') + '"' + (d.doc ? ' data-cert="' + c.ci + '.' + d.di + '"' : ' disabled') + '>' +
+          '<span class="ico">' + ICO_CERT + '</span><span class="tx"><b>' + esc(d.nombre) + '</b><small>' + esc([d.entidad, d.numero].filter(Boolean).join(' · ')) + '</small>' +
+          '<span class="vc ' + ed + '">' + esc(d.vence ? textoVence(d.vence) : (d.emitido ? 'emitido ' + fmtF(d.emitido) + ' · sin vencimiento' : 'sin fecha')) + '</span></span></button>';
+      }).join('') + '</div></div>';
+  }).join('');
+}
+async function verArchivo(titulo, doc, nom, desde) {
+  VER = { archivo: doc };
+  $('vTit').textContent = titulo;
+  const c = $('vCuerpo'); c.scrollTop = 0;
+  abrirVentana($('formato'), desde);
+  try { await verPDF(c, doc, nom, ''); }
+  catch (err) { if (VER && VER.archivo === doc) c.innerHTML = '<div class="pdfv-aviso">No se pudo mostrar el archivo (' + esc(err && err.message || String(err)) + ').</div>'; }
 }
 let VER = null, FICHA_ID = ''; // formato abierto: {e, m}
 /* el archivo mismo (PDF; los de Word y Excel ya vienen pasados a PDF desde el programa), página por página, como la
@@ -554,19 +626,22 @@ function abrirFicha(id) {
   let h = '<div class="img">' + imagenEq(e) + '</div>';
   h += '<table class="dt">' + fila('Tipo', esc(e.tipo)) + fila('Marca y modelo', esc([e.marca, e.modelo].filter(Boolean).join(' '))) + fila('Año', esc(e.anio)) +
     fila('Serie', esc(e.serie)) + fila('Registro', esc(e.registro)) + fila('Base', esc(e.base)) + fila('Situación', esc(SIT_TXT[e.situacion] || e.situacion)) + '</table>';
-  const filasMto = (e.mtoOculto ? '' : fila('Estado', '<i class="pt ' + esc(e.mto) + '"></i> ' + esc(textoMto(e)))) +
+  const filasMto = (e.mtoOculto || !textoMto(e) ? '' : fila('Estado', '<i class="pt ' + esc(e.mto) + '"></i> ' + esc(textoMto(e)))) +
     fila('Lectura', e.lectura != null ? esc(fmtN(e.lectura) + ' ' + u) + (e.lecturaFecha ? ' · ' + esc(fmtF(e.lecturaFecha)) : '') + (e.lecturaGps ? ' · GPS' : '') + (e.lecturaVieja ? ' <b>(lectura vieja)</b>' : '') : '') +
     fila('Último mantenimiento', e.ultMto != null ? esc(fmtN(e.ultMto) + ' ' + u) + (e.ultMtoFecha ? ' · ' + esc(fmtF(e.ultMtoFecha)) : '') : '') +
     fila('Próximo mantenimiento', e.proxMto != null ? esc(fmtN(e.proxMto) + ' ' + u) + (e.proxCalculado ? ' (calculado)' : '') : '') +
     fila('Fecha estimada', esc(fmtF(e.estimadoFecha))) + fila('Último PM', esc(e.ultPm)) + fila('Próximo PM', esc(e.proxPm));
   if (filasMto) h += '<div class="sec">Mantenimiento</div><table class="dt">' + filasMto + '</table>';
+  if (e.situacion === 'operativo') h += gruaHtml(e);
   if (e.revisar) h += '<div class="aviso av" style="margin-top:8px">' + esc(e.revisar) + '</div>';
   h += usoHtml(e);
   h += histHtml(e);
-  if ((e.docs || []).length) {
-    h += '<div class="sec">Documentos</div><table class="dt">' + e.docs.map(d => fila(d.nombre, '<i class="pt ' + esc(d.estado) + '"></i> ' + (d.vence ? esc(fmtF(d.vence)) : 'sin fecha') +
+  const docsF = (e.docs || []).filter(d => d.vence); // (3.46.0) solo los que tienen fecha
+  if (docsF.length) {
+    h += '<div class="sec">Documentos</div><table class="dt">' + docsF.map(d => fila(d.nombre, '<i class="pt ' + esc(d.estado) + '"></i> ' + (d.vence ? esc(fmtF(d.vence)) : 'sin fecha') +
       (d.dias != null ? ' · ' + (d.dias < 0 ? 'vencido hace ' + (-d.dias) + ' días' : 'faltan ' + d.dias + ' días') : ''))).join('') + '</table>';
   }
+  h += certsHtml(e);
   if (e.ubic || e.ubicManual) {
     const ub = e.ubic || {};
     h += '<div class="sec">Ubicación</div><table class="dt">' + fila('Lugar', esc(ub.texto || e.ubicManual)) +
@@ -581,6 +656,7 @@ function abrirFicha(id) {
   }
   if (e.notas) h += '<div class="sec">Notas</div><div style="white-space:pre-wrap">' + esc(e.notas) + '</div>';
   $('fCuerpo').innerHTML = h;
+  $('fCuerpo').scrollTop = 0;
   cargarGrandes($('fCuerpo'));
   const grande = V.datos.grandes && V.datos.grandes[e.id];
   if (grande) {
@@ -602,13 +678,36 @@ function enlazar() {
   $('btnAct').onclick = () => cargar(true);
   // botones de la ficha (sin onclick en el HTML: la política de seguridad del visor no los permite)
   // (3.45.6) al empezar a tocar un mosaico se adelanta la bajada del archivo
+  // la foto del equipo se achica y se desvanece a medida que se baja dentro de la ficha (3.46.0)
+  let cuadroF = 0;
+  const fotoFicha = () => {
+    cuadroF = 0;
+    const c = $('fCuerpo'), im = c.querySelector(':scope > .img');
+    if (!im || !im.offsetHeight) return;
+    const p = Math.min(1, Math.max(0, c.scrollTop / (im.offsetHeight * 0.95)));
+    const k = p * p * (3 - 2 * p);
+    im.style.transform = 'translateY(' + (k * im.offsetHeight * 0.18).toFixed(1) + 'px) scale(' + (1 - 0.3 * k).toFixed(3) + ')';
+    im.style.opacity = (1 - k).toFixed(3);
+  };
+  $('fCuerpo').addEventListener('scroll', () => { if (!cuadroF) cuadroF = requestAnimationFrame(fotoFicha); }, { passive: true });
   $('fCuerpo').addEventListener('pointerdown', ev => {
+    const ce = ev.target.closest('[data-cert]');
+    if (ce) { const e = V.datos.equipos.find(x => x.id === FICHA_ID), [ci, di] = ce.dataset.cert.split('.').map(Number), d = e && e.certs && e.certs[ci] && e.certs[ci].docs[di]; if (d && d.doc) { cargarPdfJs(); docBlob(d.doc, 'x.pdf').catch(() => {}); } return; }
     const b = ev.target.closest('[data-ver]'); if (!b) return;
     const e = V.datos.equipos.find(x => x.id === FICHA_ID), m = e && (e.histMto || [])[+b.dataset.ver]; if (!m) return;
     const doc = m.ver && m.ver.tipo === 'mm04' ? e.bitacora && e.bitacora.doc : m.doc;
     if (doc) { cargarPdfJs(); docBlob(doc, 'x.pdf').catch(() => {}); }
   });
   $('fCuerpo').addEventListener('click', ev => {
+    const ce = ev.target.closest('[data-cert]');
+    if (ce) {
+      const e = V.datos.equipos.find(x => x.id === FICHA_ID); if (!e) return;
+      const [ci, di] = ce.dataset.cert.split('.').map(Number), c = (e.certs || [])[ci], d = c && c.docs[di];
+      if (d && d.doc) verArchivo(d.nombre, d.doc, (d.nombre || 'certificado') + '.pdf', ce);
+      return;
+    }
+    const gd = ev.target.closest('[data-gdoc]');
+    if (gd) { const e = V.datos.equipos.find(x => x.id === FICHA_ID); if (e && e.grua && e.grua.doc) verArchivo('Mantenimiento de la grúa', e.grua.doc, 'informe.pdf', gd); return; }
     const vv = ev.target.closest('[data-ver]');
     if (vv) { const e = V.datos.equipos.find(x => x.id === FICHA_ID); if (e) verMto(e, +vv.dataset.ver); return; }
     const d = ev.target.closest('[data-doc]');
@@ -624,6 +723,19 @@ function enlazar() {
   $('q').addEventListener('input', pintar);
   $('fCat').onchange = pintar; $('fSit').onchange = pintar;
   $('fTipo').onchange = () => { V.tipo = $('fTipo').value; pintar(); };
+  $('fTipoBtn').onclick = ev => { ev.stopPropagation(); menuTipos(); };
+  $('fTipoMenu').addEventListener('click', ev => {
+    const o = ev.target.closest('[data-tipo]'); if (!o) return;
+    ev.stopPropagation();
+    V.tipo = o.dataset.tipo; $('fTipo').value = V.tipo; menuTipos(false); pintar(); $('fTipoBtn').focus();
+  });
+  $('fTipoMenu').addEventListener('keydown', ev => {
+    const l = [...$('fTipoMenu').querySelectorAll('.tsel-o')], i = l.indexOf(document.activeElement);
+    if (ev.key === 'ArrowDown') { ev.preventDefault(); (l[i + 1] || l[0]).focus(); }
+    else if (ev.key === 'ArrowUp') { ev.preventDefault(); (l[i - 1] || l[l.length - 1]).focus(); }
+    else if (ev.key === 'Escape') { menuTipos(false); $('fTipoBtn').focus(); }
+  });
+  document.addEventListener('click', ev => { if (!$('fTipoMenu').classList.contains('oculto') && !ev.target.closest('.tsel')) menuTipos(false); });
   $('fSem').addEventListener('click', ev => { const b = ev.target.closest('[data-sem]'); if (!b) return; V.sem = b.dataset.sem; pintar(); });
   $('lista').addEventListener('click', ev => { const b = ev.target.closest('[data-id]'); if (b) abrirFicha(b.dataset.id); });
   $('fCerrar').onclick = () => { if ($('formato').open) { VER = null; cerrarVentana($('formato'), () => cerrarVentana($('ficha'))); } else cerrarVentana($('ficha')); };

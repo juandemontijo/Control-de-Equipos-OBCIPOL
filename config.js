@@ -1,8 +1,8 @@
-// Configuración del visor, escrita por RegistroOBCIPOL 3.45.6. No contiene secretos.
+// Configuración del visor, escrita por RegistroOBCIPOL 3.46.3. No contiene secretos.
 window.VISOR_CFG = {
   "repo": "juandemontijo/Control-de-Equipos-OBCIPOL",
   "rama": "datos-visor",
   "datos": "https://raw.githubusercontent.com/juandemontijo/Control-de-Equipos-OBCIPOL/",
   "api": "https://api.github.com",
-  "programa": "3.45.6"
+  "programa": "3.46.3"
 };
