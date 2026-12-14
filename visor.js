@@ -279,7 +279,7 @@ function pintarTipos() {
     const de = V.datos.equipos.filter(x => tipoClave(x) === k), fs = V.fotos || {};
     const cnt = {}; de.forEach(x => { if (fs[x.id]) { const m = norm((x.marca || '') + ' ' + (x.modelo || '')); cnt[m] = (cnt[m] || 0) + 1; } });
     const con = de.filter(x => fs[x.id]).sort((a, b) => (cnt[norm((b.marca || '') + ' ' + (b.modelo || ''))] || 0) - (cnt[norm((a.marca || '') + ' ' + (a.modelo || ''))] || 0));
-    if (con.length) return '<img class="tsel-f" src="' + esc(fs[con[0].id]) + '" alt="" decoding="async">';
+    if (con.length) { const u = fs[con[0].id], c = CONTORNOS.get(u); return '<img class="tsel-f" alt=""' + (c ? ' src="' + esc(c) + '"' : ' data-cont="' + esc(u) + '"') + '>'; }
     let id = 'generico'; try { id = flIlusId(de[0]); } catch (x) { /* genérico */ } return flImgIlus(id);
   };
   const op = (k, txt, ico, n) => '<button type="button" class="tsel-o" role="option" data-tipo="' + esc(k) + '" aria-selected="' + (k === (V.tipo || '')) + '">' +
@@ -287,6 +287,45 @@ function pintarTipos() {
   $('fTipoMenu').innerHTML = op('', 'Todos los tipos', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>', total) +
     ks.map(k => op(k, plural(nombre[k]), ilus(k), cuenta[k])).join('');
   $('fTipoTxt').textContent = V.tipo ? plural(nombre[V.tipo]) : 'Todos los tipos';
+  $('fTipoMenu').querySelectorAll('img[data-cont]').forEach(img => {
+    const u = img.dataset.cont;
+    contorno(u).then(c => { img.src = c; img.removeAttribute('data-cont'); }).catch(() => { img.src = u; img.classList.add('gris'); });
+  });
+}
+/* (3.46.5) el contorno de la foto real: bordes de la imagen (Sobel) en gris con transparencia, sin el interior */
+const CONTORNOS = new Map();
+function contorno(url) {
+  if (CONTORNOS.has(url)) return Promise.resolve(CONTORNOS.get(url));
+  return new Promise((ok, mal) => {
+    const im = new Image();
+    im.onload = () => {
+      try {
+        const W = 200, H = Math.max(1, Math.round(W * im.naturalHeight / im.naturalWidth));
+        const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+        const cx = cv.getContext('2d', { willReadFrequently: true });
+        cx.fillStyle = '#fff'; cx.fillRect(0, 0, W, H); cx.drawImage(im, 0, 0, W, H);
+        const d = cx.getImageData(0, 0, W, H), p = d.data, g = new Float32Array(W * H), b = new Float32Array(W * H);
+        for (let i = 0; i < W * H; i++) g[i] = 0.299 * p[i * 4] + 0.587 * p[i * 4 + 1] + 0.114 * p[i * 4 + 2];
+        for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { let s = 0; for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) s += g[(y + j) * W + x + k]; b[y * W + x] = s / 9; }
+        const m = new Float32Array(W * H); let mx = [];
+        for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
+          const i = y * W + x;
+          const gx = b[i - W + 1] + 2 * b[i + 1] + b[i + W + 1] - b[i - W - 1] - 2 * b[i - 1] - b[i + W - 1];
+          const gy = b[i + W - 1] + 2 * b[i + W] + b[i + W + 1] - b[i - W - 1] - 2 * b[i - W] - b[i - W + 1];
+          m[i] = Math.hypot(gx, gy); if (m[i] > 0) mx.push(m[i]);
+        }
+        mx.sort((a, c) => a - c);
+        const ref = mx.length ? mx[Math.floor(mx.length * 0.995)] || 1 : 1;
+        for (let i = 0; i < W * H; i++) {
+          let v = Math.min(1, m[i] / ref); if (v < 0.18) v = 0;
+          p[i * 4] = p[i * 4 + 1] = p[i * 4 + 2] = 55; p[i * 4 + 3] = Math.round(Math.pow(v, 0.8) * 235);
+        }
+        cx.putImageData(d, 0, 0);
+        const r = cv.toDataURL('image/png'); CONTORNOS.set(url, r); ok(r);
+      } catch (e) { mal(e); }
+    };
+    im.onerror = mal; im.src = url;
+  });
 }
 function menuTipos(abrir) {
   const m = $('fTipoMenu'), b = $('fTipoBtn');
@@ -686,7 +725,7 @@ function enlazar() {
     if (!im || !im.offsetHeight) return;
     const p = Math.min(1, Math.max(0, c.scrollTop / (im.offsetHeight * 0.95)));
     const k = p * p * (3 - 2 * p);
-    im.style.transform = 'translateY(' + (k * im.offsetHeight * 0.18).toFixed(1) + 'px) scale(' + (1 - 0.3 * k).toFixed(3) + ')';
+    im.style.transform = 'scale(' + (1 - 0.3 * k).toFixed(3) + ')'; // se encoge hacia su borde de abajo: no se monta sobre el texto (3.46.5)
     im.style.opacity = (1 - k).toFixed(3);
   };
   $('fCuerpo').addEventListener('scroll', () => { if (!cuadroF) cuadroF = requestAnimationFrame(fotoFicha); }, { passive: true });
