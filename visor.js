@@ -279,7 +279,14 @@ function pintarTipos() {
     const de = V.datos.equipos.filter(x => tipoClave(x) === k), fs = V.fotos || {};
     const cnt = {}; de.forEach(x => { if (fs[x.id]) { const m = norm((x.marca || '') + ' ' + (x.modelo || '')); cnt[m] = (cnt[m] || 0) + 1; } });
     const con = de.filter(x => fs[x.id]).sort((a, b) => (cnt[norm((b.marca || '') + ' ' + (b.modelo || ''))] || 0) - (cnt[norm((a.marca || '') + ' ' + (a.modelo || ''))] || 0));
-    if (con.length) { const u = fs[con[0].id], c = CONTORNOS.get(u); return '<img class="tsel-f" alt=""' + (c ? ' src="' + esc(c) + '"' : ' data-cont="' + esc(u) + '"') + '>'; }
+    // (3.46.6) el equipo que representa al tipo: en «Personales», la camioneta BYD
+    const pref = ICONO_PREF.find(p => k.startsWith(p[0]));
+    if (pref) { const i = con.findIndex(x => pref[1].test((x.marca || '') + ' ' + (x.modelo || ''))); if (i > 0) con.unshift(con.splice(i, 1)[0]); }
+    if (con.length) {
+      // el contorno sale de la foto completa (la de alta definición); la miniatura de la tarjeta viene recortada
+      const e0 = con[0], g = V.datos.grandes && V.datos.grandes[e0.id], clave = 'g:' + (g || fs[e0.id]), c = CONTORNOS.get(clave);
+      return '<img class="tsel-f" alt=""' + (c ? ' src="' + esc(c) + '"' : ' data-cont="' + esc(clave) + '" data-mini="' + esc(fs[e0.id]) + '"' + (g ? ' data-gr="' + esc(g) + '"' : '')) + '>';
+    }
     let id = 'generico'; try { id = flIlusId(de[0]); } catch (x) { /* genérico */ } return flImgIlus(id);
   };
   const op = (k, txt, ico, n) => '<button type="button" class="tsel-o" role="option" data-tipo="' + esc(k) + '" aria-selected="' + (k === (V.tipo || '')) + '">' +
@@ -288,19 +295,35 @@ function pintarTipos() {
     ks.map(k => op(k, plural(nombre[k]), ilus(k), cuenta[k])).join('');
   $('fTipoTxt').textContent = V.tipo ? plural(nombre[V.tipo]) : 'Todos los tipos';
   $('fTipoMenu').querySelectorAll('img[data-cont]').forEach(img => {
-    const u = img.dataset.cont;
-    contorno(u).then(c => { img.src = c; img.removeAttribute('data-cont'); }).catch(() => { img.src = u; img.classList.add('gris'); });
+    const clave = img.dataset.cont, mini = img.dataset.mini, gr = img.dataset.gr;
+    (gr ? fotoGrande(gr).catch(() => mini) : Promise.resolve(mini))
+      .then(u => contorno(u, clave))
+      .then(c => { img.src = c; img.removeAttribute('data-cont'); })
+      .catch(() => { img.src = mini; img.classList.add('gris'); });
   });
+}
+// recorta el lienzo al dibujo (quita el borde vacío de la foto) para que el equipo llene el recuadro
+function recortarContorno(cv, cx) {
+  const W = cv.width, H = cv.height, p = cx.getImageData(0, 0, W, H).data;
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (p[(y * W + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return cv.toDataURL('image/png');
+  const m = 3; x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(W - 1, x1 + m); y1 = Math.min(H - 1, y1 + m);
+  const c2 = document.createElement('canvas'); c2.width = x1 - x0 + 1; c2.height = y1 - y0 + 1;
+  c2.getContext('2d').drawImage(cv, x0, y0, c2.width, c2.height, 0, 0, c2.width, c2.height);
+  return c2.toDataURL('image/png');
 }
 /* (3.46.5) el contorno de la foto real: bordes de la imagen (Sobel) en gris con transparencia, sin el interior */
 const CONTORNOS = new Map();
-function contorno(url) {
-  if (CONTORNOS.has(url)) return Promise.resolve(CONTORNOS.get(url));
+const ICONO_PREF = [['PERSONAL', /\bBYD\b/i]];
+function contorno(url, clave) {
+  clave = clave || url;
+  if (CONTORNOS.has(clave)) return Promise.resolve(CONTORNOS.get(clave));
   return new Promise((ok, mal) => {
     const im = new Image();
     im.onload = () => {
       try {
-        const W = 200, H = Math.max(1, Math.round(W * im.naturalHeight / im.naturalWidth));
+        const W = 240, H = Math.max(1, Math.round(W * im.naturalHeight / im.naturalWidth));
         const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
         const cx = cv.getContext('2d', { willReadFrequently: true });
         cx.fillStyle = '#fff'; cx.fillRect(0, 0, W, H); cx.drawImage(im, 0, 0, W, H);
@@ -321,7 +344,7 @@ function contorno(url) {
           p[i * 4] = p[i * 4 + 1] = p[i * 4 + 2] = 55; p[i * 4 + 3] = Math.round(Math.pow(v, 0.8) * 235);
         }
         cx.putImageData(d, 0, 0);
-        const r = cv.toDataURL('image/png'); CONTORNOS.set(url, r); ok(r);
+        const r = recortarContorno(cv, cx); CONTORNOS.set(clave, r); ok(r);
       } catch (e) { mal(e); }
     };
     im.onerror = mal; im.src = url;
