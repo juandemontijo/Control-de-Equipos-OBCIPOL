@@ -60,14 +60,15 @@
     if (v.tipo === 'mm33') h += mm33(m, v, cat);
     else if (v.tipo === 'mm04') h += mm04(m, v);
     else if (v.tipo === 'pdf') h += opc.pdf ? '<iframe class="fmx-pdf" src="' + esc(opc.pdf) + '" title="' + esc(m.docNom || 'Formato') + '"></iframe>' : '<div class="fmx-p vac">Cargando el PDF…</div>';
-    else h += '<div class="fmx-p vac">Este formato (' + esc(m.docNom || 'documento') + ') no se puede ver aquí: bájelo para abrirlo.</div>';
+    else if (v.tipo === 'hse') h += '<div class="fmx-p vac">Registro fotográfico ' + esc(m.docNom || '') + '.</div>';
+    else h += '<div class="fmx-p vac">Este formato (' + esc(m.docNom || 'documento') + ') todavía no se puede ver aquí.</div>';
     if (opc.bajar) h += '<div class="fmx-acc"><button type="button" class="fmx-bajar" data-bajar="1">' + esc(opc.bajar) + '</button></div>';
     return h + '</div>';
   }
 
   /* titulo del botón de la lista */
   function rotulo(m) {
-    return { fecha: fecha(m.fecha), fuente: m.fuente, texto: (m.fuente === 'MM-F-04' ? 'Bitácora de mantenimiento' : 'Mantenimiento preventivo') + (m.lectura ? ' · ' + m.lectura : '') };
+    return { fecha: fecha(m.fecha), fuente: m.fuente, texto: (m.fuente === 'MM-F-04' ? 'Bitácora de mantenimiento' : m.fuente === 'HSE-F-02' ? 'Registro fotográfico' : 'Mantenimiento preventivo') + (m.lectura ? ' · ' + m.lectura : '') };
   }
 
   window.FMT = { html, rotulo, fecha };

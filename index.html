@@ -25,12 +25,30 @@ html,body{margin:0;color:var(--texto);font:15px/1.4 -apple-system,BlinkMacSystem
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .oculto{display:none!important}
-header.top{position:sticky;top:0;z-index:5;background:transparent;color:#fff;padding:calc(12px + var(--sup)) 16px 12px;display:flex;align-items:center;gap:12px;
-  transition:background .25s,box-shadow .25s,border-radius .25s,-webkit-backdrop-filter .25s,backdrop-filter .25s}
+header.top{position:sticky;top:0;z-index:5;background:transparent;color:#fff;padding:calc(12px + var(--sup)) 16px 12px;display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;
+  transition:background .25s,box-shadow .25s,border-radius .25s,padding .3s,-webkit-backdrop-filter .25s,backdrop-filter .25s}
 /* al bajar, la barra se vuelve vidrio esmerilado del color de la marca */
 header.top.vidrio{background:rgba(206,52,22,.74);-webkit-backdrop-filter:blur(20px) saturate(170%);backdrop-filter:blur(20px) saturate(170%);
   box-shadow:0 10px 30px rgba(120,30,10,.22);border-radius:0 0 26px 26px}
-header.top>img{width:38px;height:38px;flex:none;border-radius:50%;background:#fff}
+header.top>img{width:38px;height:38px;flex:none;border-radius:50%;background:#fff;transition:width .3s,height .3s}
+header.top b,header.top small,header.top .ic{transition:font-size .3s,margin .3s,width .3s,height .3s}
+/* al bajar más allá del buscador (como las apps de domicilios): la barra se compacta en un renglón y el buscador
+   sube y queda fijo dentro de ella */
+header.top .hq{flex:0 0 100%;padding:0 2px 8px;max-height:0;opacity:0;overflow:hidden;transform:translateY(-8px);pointer-events:none;
+  transition:max-height .32s cubic-bezier(.2,.8,.2,1),opacity .22s,transform .32s cubic-bezier(.2,.8,.2,1),margin .32s}
+header.top .hq input{width:100%;height:46px;border:0;border-radius:999px;color:var(--texto);padding:0 16px 0 46px;box-shadow:0 6px 18px rgba(90,20,5,.18);
+  background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231d1f2a' stroke-width='2.6' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5 20 20'/%3E%3C/svg%3E") no-repeat 16px 50%/20px 20px}
+header.top .hq input:focus{outline:0;box-shadow:0 0 0 3px rgba(255,255,255,.55),0 6px 18px rgba(90,20,5,.18)}
+header.top.compacto{padding-top:calc(8px + var(--sup));padding-bottom:6px}
+header.top.compacto .hq{max-height:72px;opacity:1;transform:none;pointer-events:auto;margin-top:10px}
+header.top.compacto>img{width:30px;height:30px}
+header.top.compacto .tit{display:flex;align-items:baseline;gap:6px;white-space:nowrap;overflow:hidden}
+header.top.compacto b{font-size:15px;flex:none}
+header.top.compacto small{margin-top:0;flex:1;min-width:0;font-size:12px}
+header.top.compacto small .sl{display:none}
+header.top.compacto .ic{width:34px;height:34px}
+header.top.compacto{column-gap:9px}
+header.top.compacto .ic svg{width:19px;height:19px}
 header.top .tit{flex:1;min-width:0}
 header.top b{display:block;font-size:18px;line-height:1.2;letter-spacing:-.01em}
 header.top small{display:block;font-size:12.5px;opacity:.95;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
@@ -110,7 +128,7 @@ table.dt{width:100%;border-collapse:collapse;font-size:14px}
 .hm-tile:active{background:#eceef2;transform:scale(.98)}
 .hm-tile .ico{width:52px;height:52px;border-radius:14px;display:flex;align-items:center;justify-content:center}
 .hm-tile .ico svg{width:34px;height:34px}
-.hm-tile.mm33 .ico{background:#e8f0fe;color:#1a56c4}.hm-tile.mm04 .ico{background:#e6f4ea;color:#137333}.hm-tile.pdf .ico{background:#fce8e6;color:#c5221f}
+.hm-tile.mm33 .ico{background:#e8f0fe;color:#1a56c4}.hm-tile.mm04 .ico{background:#e6f4ea;color:#137333}.hm-tile.pdf .ico{background:#fce8e6;color:#c5221f}.hm-tile.hse .ico{background:#fef3e0;color:#b06000}
 .hm-tile b{font-size:13px;font-weight:700;white-space:nowrap}
 .hm-tile small{font-size:11.5px;color:#6b7180;white-space:nowrap}
 #formato{z-index:3}
@@ -230,10 +248,11 @@ a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top
   <div class="tit"><b>Control de equipos</b><small id="sub">Última lectura: —</small></div>
   <button class="ic oculto" id="btnAct" aria-label="Actualizar" title="Actualizar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
   <button class="ic oculto" id="btnMenu" aria-label="Menú" title="Menú"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
+  <div class="hq" aria-hidden="true"><input id="q2" type="search" placeholder="Buscar placa, marca, modelo, serie…" autocomplete="off" aria-label="Buscar" tabindex="-1"></div>
 </header>
 <div class="menu oculto" id="menu" role="menu">
   <button id="mOlvidar" role="menuitem">Olvidar la clave en este equipo</button>
-  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.45.2 · solo lectura · datos cifrados</div>
+  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.45.4 · solo lectura · datos cifrados</div>
 </div>
 <main>
   <div id="msg"></div>

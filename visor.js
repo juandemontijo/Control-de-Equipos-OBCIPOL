@@ -83,10 +83,20 @@ async function cargar(manual) {
     if (!V.llave || V.sal !== sobre.sal) { V.pendiente = sobre; return pedirClave(V.llave ? 'La clave del visor cambió. Escriba la clave nueva.' : ''); }
     const datos = await descifrar(sobre, V.llave);
     if (!datos || !Array.isArray(datos.equipos)) throw new Error('Los datos publicados no tienen el formato del visor.');
-    if (datos.fotos && datos.fotos !== V.fotosVer) {
-      try { const sf = await bajar('visor_fotos.cifrado'); V.fotos = await descifrar(sf, V.llave) || {}; V.fotosVer = datos.fotos; guardarCopia('fotos', sf); guardarCopia('fotosVer', { v: V.fotosVer }); } catch (e) { /* sin fotos: quedan los dibujos */ }
+    // las fotos de los equipos: se bajan si cambiaron, o si faltan aunque los datos digan que hay (3.45.3)
+    const conFoto = datos.equipos.some(e => e.imagen === 'foto' || (datos.grandes && datos.grandes[e.id]));
+    const faltan = conFoto && !Object.keys(V.fotos || {}).length;
+    if ((datos.fotos && datos.fotos !== V.fotosVer) || faltan) {
+      for (const forzar of [false, true]) { // si falla con el commit exacto, se intenta con la rama
+        try {
+          const sf = await bajar('visor_fotos.cifrado', forzar);
+          const f = await descifrar(sf, V.llave);
+          if (f && typeof f === 'object') { V.fotos = f; V.fotosVer = datos.fotos || ''; guardarCopia('fotos', sf); guardarCopia('fotosVer', { v: V.fotosVer }); }
+          break;
+        } catch (e) { if (e instanceof ClaveMala) break; /* sin fotos: queda la foto grande o el dibujo */ }
+      }
     }
-    if (!datos.fotos) { V.fotos = {}; V.fotosVer = ''; }
+    if (!datos.fotos && !conFoto) { V.fotos = {}; V.fotosVer = ''; }
     V.datos = datos; V.ultimaCarga = Date.now(); V.reintentoClave = false;
     guardarCopia('datos', sobre);
     mensaje('');
@@ -153,6 +163,16 @@ function mostrarDatos() {
   $('btnAct').classList.remove('oculto'); $('btnMenu').classList.remove('oculto');
   pintarSub(); pintar();
 }
+// fotos en alta definición puestas en lugar de la miniatura: se bajan y descifran cuando se acercan a la pantalla
+let OBS_G = null;
+function cargarGrandes(raiz) {
+  const imgs = (raiz || document).querySelectorAll('img[data-grande]:not([src])');
+  if (!imgs.length) return;
+  const poner = img => { const n = img.dataset.grande; img.removeAttribute('data-grande'); fotoGrande(n).then(u => { img.src = u; }).catch(() => { img.setAttribute('data-grande', n); }); };
+  if (!('IntersectionObserver' in window)) { imgs.forEach(poner); return; }
+  if (!OBS_G) OBS_G = new IntersectionObserver(ents => ents.forEach(en => { if (en.isIntersecting) { OBS_G.unobserve(en.target); poner(en.target); } }), { rootMargin: '400px 0px' });
+  imgs.forEach(img => OBS_G.observe(img));
+}
 const fmtN = n => n == null ? '' : Number(n).toLocaleString('es-CO', { maximumFractionDigits: 0 });
 const fmtFH = s => { if (!s) return ''; const d = new Date(s); return isNaN(d) ? s : d.toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); };
 const fmtF = s => { if (!s) return ''; const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); return m ? m[3] + '/' + m[2] + '/' + m[1] : s; };
@@ -177,10 +197,13 @@ function cuando(iso) {
 function pintarSub() {
   const d = V.datos; if (!d) return;
   const gps = d.gpsNube && Date.parse(d.gpsNube) > Date.parse(d.generado);
-  let t = 'Última lectura: ' + cuando(gps ? d.gpsNube : d.generado) + (gps ? ' (GPS)' : '');
+  const c = cuando(gps ? d.gpsNube : d.generado);
+  let t = 'Última lectura: ' + c + (gps ? ' (GPS)' : '');
   const min = (Date.now() - new Date(d.generado)) / 60000;
   if (min > Math.max(30, (d.cadaMin || 5) * 4) && !gps) t += ' · el programa no ha publicado desde entonces';
-  $('sub').textContent = t;
+  // en la barra compacta solo se ve la hora («hoy, 4:30 p. m.»)
+  $('sub').innerHTML = '<span class="sl">' + esc(t.slice(0, 'Última lectura: '.length)) + '</span>' + esc(c) + '<span class="sl">' + esc(t.slice('Última lectura: '.length + c.length)) + '</span>';
+  $('sub').setAttribute('aria-label', t);
   $('sub').title = 'Datos del programa: ' + cuando(d.generado) + (d.gpsNube ? ' · GPS en la nube: ' + cuando(d.gpsNube) : '');
 }
 const SEM_TXT = { rojo: 'Rojo', amarillo: 'Amarillo', verde: 'Verde', gris: 'Sin datos' };
@@ -210,7 +233,11 @@ function textoDocs(e) {
   return d.nombre + (d.dias < 0 ? ' vencido hace ' + (-d.dias) + ' días' : d.dias === 0 ? ' vence hoy' : ' vence en ' + d.dias + ' días');
 }
 function imagenEq(e) {
-  if (e.imagen === 'foto' && V.fotos[e.id]) return '<img src="' + esc(V.fotos[e.id]) + '" alt="" loading="lazy" decoding="async">';
+  const fs = V.fotos || {};
+  if (fs[e.id]) return '<img src="' + esc(fs[e.id]) + '" alt="" loading="lazy" decoding="async">';
+  // sin la miniatura, la foto en alta definición del equipo (se baja al aparecer en pantalla)
+  const g = V.datos && V.datos.grandes && V.datos.grandes[e.id];
+  if (g) return '<img data-grande="' + esc(g) + '" alt="" decoding="async">';
   let id = 'generico';
   try { id = flIlusId(e); } catch (x) { /* dibujo genérico */ }
   return flImgIlus(id);
@@ -270,6 +297,7 @@ function pintar() {
       (dt ? '<div class="ln"><i class="pt ' + esc(e.docEstado) + '"></i><span>' + esc(dt) + '</span></div>' : '') +
       (ub ? '<div class="ub">📍 ' + ub + '</div>' : '') + '</div></button>';
   }).join('') : '<div class="vacio">Ningún equipo coincide con la búsqueda.</div>';
+  cargarGrandes($('lista'));
 }
 /* uso diario (3.44.0): horas trabajadas (pesada) o km recorridos (transporte) por día, según el GPS */
 const fmtD = n => n == null ? '—' : Number(n).toLocaleString('es-CO', { maximumFractionDigits: 1 });
@@ -333,14 +361,15 @@ async function abrirDoc(boton) {
 const ICO_HM = {
   mm33: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8.5 8.5l1.2 1.2 2.3-2.3M13.5 8.5H16M8.5 13l1.2 1.2 2.3-2.3M13.5 13H16M8.5 17.2h7.5"/></svg>',
   mm04: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h10.5a2 2 0 0 1 2 2V20.5H8a2 2 0 0 1-2-2z"/><path d="M6 18.5a2 2 0 0 1 2-2h10.5"/><path d="M14.4 7.2a2.2 2.2 0 0 0-2.9 2.8l-2.3 2.3.9.9 2.3-2.3a2.2 2.2 0 0 0 2.8-2.9l-1.2 1.2-1-.3-.3-1z"/></svg>',
-  pdf: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.5h7l4.5 4.5v12.5H7z"/><path d="M14 3.5V8h4.5"/><path d="M9.3 16.8v-3.6h1.1a1.1 1.1 0 0 1 0 2.2H9.3M13.2 16.8v-3.6h.8a1.8 1.8 0 0 1 0 3.6zM16.6 13.2h-1.4v3.6M15.2 15h1.2"/></svg>'
+  pdf: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.5h7l4.5 4.5v12.5H7z"/><path d="M14 3.5V8h4.5"/><path d="M9.3 16.8v-3.6h1.1a1.1 1.1 0 0 1 0 2.2H9.3M13.2 16.8v-3.6h.8a1.8 1.8 0 0 1 0 3.6zM16.6 13.2h-1.4v3.6M15.2 15h1.2"/></svg>',
+  hse: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5a2 2 0 0 1 2-2h2l1.4-2h5.2l1.4 2h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.8" r="3.3"/></svg>',
 };
 function histHtml(e) {
   const l = e.histMto || [];
   if (!l.length) return e.hist ? '<div class="sec" id="secHist">Mantenimientos ejecutados</div><div class="uso-nota">Todavía no hay mantenimientos registrados de este equipo. Aparecen aquí al guardar un formato MM-F-33 en el programa o al generar su bitácora MM-F-04.</div>' : '';
   return '<div class="sec" id="secHist">Mantenimientos ejecutados</div><div class="hm-g">' + l.map((m, i) => {
-    const t = m.ver && m.ver.tipo === 'pdf' ? 'pdf' : (m.fuente === 'MM-F-33' ? 'mm33' : 'mm04');
-    return '<button type="button" class="hm-tile ' + t + '" data-ver="' + i + '" aria-label="' + esc((m.fuente === 'MM-F-04' ? 'Bitácora' : 'Mantenimiento preventivo') + ' del ' + FMT.fecha(m.fecha)) + '">' +
+    const t = m.fuente === 'HSE-F-02' ? 'hse' : m.ver && m.ver.tipo === 'pdf' ? 'pdf' : (m.fuente === 'MM-F-33' ? 'mm33' : 'mm04');
+    return '<button type="button" class="hm-tile ' + t + '" data-ver="' + i + '" aria-label="' + esc(FMT.rotulo(m).texto + ' del ' + FMT.fecha(m.fecha)) + '">' +
       '<span class="ico">' + ICO_HM[t] + '</span><b>' + esc(FMT.fecha(m.fecha)) + '</b><small>' + esc(m.fuente) + '</small></button>';
   }).join('') + '</div>';
 }
@@ -409,7 +438,7 @@ async function verMto(e, i) {
   const m = (e.histMto || [])[i]; if (!m) return;
   VER = { e, m };
   const tipo = m.ver && m.ver.tipo;
-  $('vTit').textContent = (m.fuente === 'MM-F-04' ? 'Bitácora MM-F-04' : 'MM-F-33') + ' · ' + FMT.fecha(m.fecha);
+  $('vTit').textContent = (m.fuente === 'MM-F-04' ? 'Bitácora MM-F-04' : m.fuente === 'HSE-F-02' ? 'Registro fotográfico' : 'MM-F-33') + ' · ' + FMT.fecha(m.fecha);
   const c = $('vCuerpo');
   c.scrollTop = 0;
   const d = $('formato');
@@ -421,7 +450,7 @@ async function verMto(e, i) {
     c.querySelectorAll('img[data-foto]').forEach(img => fotoGrande(img.dataset.foto).then(u => { img.src = u; }).catch(() => { img.alt = 'No se pudo cargar la foto'; }));
   };
   if (!pdf) {
-    resumen(tipo === 'pdf' || tipo === 'doc' ? 'El archivo todavía no está publicado.' : 'El archivo original se está preparando en el computador de la oficina; mientras tanto, este es su contenido.');
+    resumen(tipo === 'pdf' || tipo === 'doc' || tipo === 'hse' ? 'El archivo todavía no está publicado: el programa lo está pasando a PDF o subiendo. Vuelva a mirar en unos minutos.' : 'El archivo original se está preparando en el computador de la oficina; mientras tanto, este es su contenido.');
     return;
   }
   try { await verPDF(c, pdf.doc, pdf.nom, tipo === 'mm04' ? m.fecha : ''); }
@@ -463,7 +492,8 @@ function abrirFicha(id) {
   }
   if (e.notas) h += '<div class="sec">Notas</div><div style="white-space:pre-wrap">' + esc(e.notas) + '</div>';
   $('fCuerpo').innerHTML = h;
-  const grande = e.imagen === 'foto' && V.datos.grandes && V.datos.grandes[e.id];
+  cargarGrandes($('fCuerpo'));
+  const grande = V.datos.grandes && V.datos.grandes[e.id];
   if (grande) {
     const img = $('fCuerpo').querySelector('.img img');
     if (img) { img.classList.add('cargando'); img.alt = 'Cargando la foto en alta definición…'; }
@@ -515,8 +545,38 @@ async function arrancar() {
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* el navegador decide */ }
   // la barra de arriba se vuelve vidrio esmerilado al bajar
   const barra = document.querySelector('header.top');
-  const vidrio = () => barra.classList.toggle('vidrio', (window.scrollY || document.documentElement.scrollTop) > 6);
-  window.addEventListener('scroll', vidrio, { passive: true }); vidrio();
+  // y al pasar el buscador, se compacta en un renglón y el buscador queda fijo dentro de ella (como las apps de domicilios)
+  const q = $('q'), q2 = $('q2'), hq = barra.querySelector('.hq');
+  let compacto = false, cuadro = 0;
+  const vidrio = () => {
+    cuadro = 0;
+    const y = window.scrollY || document.documentElement.scrollTop;
+    barra.classList.toggle('vidrio', y > 6);
+    let c = false;
+    if (!$('vDatos').classList.contains('oculto')) {
+      // el borde de abajo del buscador de la página, medido sin la barra (con margen para que no titile)
+      const fondoQ = q.getBoundingClientRect().bottom + y;
+      const alto = barra.offsetHeight - (compacto ? hq.offsetHeight + 10 : 0);
+      c = compacto ? y > fondoQ - alto - 24 : y > fondoQ - alto;
+    }
+    if (document.activeElement === q2) c = true; // mientras se escribe arriba, no se esconde
+    if (c !== compacto) {
+      compacto = c;
+      barra.classList.toggle('compacto', c);
+      hq.setAttribute('aria-hidden', c ? 'false' : 'true');
+      q2.tabIndex = c ? 0 : -1;
+      if (c) q2.value = q.value;
+      else if (document.activeElement === q2) q2.blur();
+    }
+  };
+  window.addEventListener('scroll', () => { if (!cuadro) cuadro = requestAnimationFrame(vidrio); }, { passive: true });
+  window.addEventListener('resize', vidrio, { passive: true });
+  vidrio();
+  // los dos buscadores son el mismo
+  q2.addEventListener('input', () => { q.value = q2.value; pintar(); });
+  q.addEventListener('input', () => { q2.value = q.value; });
+  q2.addEventListener('blur', () => setTimeout(vidrio, 0));
+  q2.addEventListener('keydown', ev => { if (ev.key === 'Enter') q2.blur(); });
   const g = await bdLeer();
   if (g && g.llave) { V.llave = g.llave; V.sal = g.sal; await recuperarCopia(); }
   if (!V.llave) pedirClave();
