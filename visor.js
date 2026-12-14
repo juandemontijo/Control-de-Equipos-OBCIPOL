@@ -333,34 +333,18 @@ function pintarTipos() {
   $('fTipo').innerHTML = '<option value="">Todos los tipos</option>' + ks.map(k => '<option value="' + esc(k) + '"' + (k === V.tipo ? ' selected' : '') + '>' + esc(plural(nombre[k])) + ' (' + cuenta[k] + ')</option>').join('');
   // (3.46.1) la lista propia: el dibujo del tipo con cuántos hay dentro de él
   let total = 0; ks.forEach(k => { total += cuenta[k]; });
-  // el ícono de cada tipo es la foto real de uno de sus equipos (la del modelo más común), en gris; sin foto, la silueta
+  // (3.47.6) el ícono de cada tipo es un dibujo 3D a color (tipos/*.svg); los dibujos sin ícono propio toman el más cercano
   const ilus = k => {
-    const de = V.datos.equipos.filter(x => tipoClave(x) === k), fs = V.fotos || {};
-    const cnt = {}; de.forEach(x => { if (fs[x.id]) { const m = norm((x.marca || '') + ' ' + (x.modelo || '')); cnt[m] = (cnt[m] || 0) + 1; } });
-    const con = de.filter(x => fs[x.id]).sort((a, b) => (cnt[norm((b.marca || '') + ' ' + (b.modelo || ''))] || 0) - (cnt[norm((a.marca || '') + ' ' + (a.modelo || ''))] || 0));
-    // (3.46.6) el equipo que representa al tipo: en «Personales», la camioneta BYD
-    const pref = ICONO_PREF.find(p => k.startsWith(p[0]));
-    if (pref) { const i = con.findIndex(x => pref[1].test((x.marca || '') + ' ' + (x.modelo || ''))); if (i > 0) con.unshift(con.splice(i, 1)[0]); }
-    if (con.length) {
-      // el contorno sale de la foto completa (la de alta definición); la miniatura de la tarjeta viene recortada
-      const e0 = con[0], g = V.datos.grandes && V.datos.grandes[e0.id], clave = 'g:' + (g || fs[e0.id]), c = CONTORNOS.get(clave);
-      return '<img class="tsel-f" alt=""' + (c ? ' src="' + esc(c) + '"' : ' data-cont="' + esc(clave) + '" data-mini="' + esc(fs[e0.id]) + '"' + (g ? ' data-gr="' + esc(g) + '"' : '')) + '>';
-    }
-    // sin foto: el dibujo a color del tipo
-    let id = 'generico'; try { id = flIlusId(de[0]); } catch (x) { /* genérico */ } return flImgIlus(id);
+    const de = V.datos.equipos.filter(x => tipoClave(x) === k);
+    let id = 'generico'; try { id = flIlusId(de[0]); } catch (x) { /* genérico */ }
+    id = ICONO_3D[id] || (ICONOS_3D.includes(id) ? id : 'generico');
+    return '<img class="tsel-f tsel-3d" alt="" decoding="async" src="tipos/' + id + '.svg">';
   };
   const op = (k, txt, ico, n) => '<button type="button" class="tsel-o" role="option" data-tipo="' + esc(k) + '" aria-selected="' + (k === (V.tipo || '')) + '">' +
     '<span class="tsel-i' + (k ? '' : ' todos') + '">' + ico + '<span class="tsel-n">' + n + '</span></span><span class="tx">' + esc(txt) + '</span></button>';
   $('fTipoMenu').innerHTML = op('', 'Todos los tipos', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>', total) +
     ks.map(k => op(k, plural(nombre[k]), ilus(k), cuenta[k])).join('');
   $('fTipoTxt').textContent = V.tipo ? plural(nombre[V.tipo]) : 'Todos los tipos';
-  $('fTipoMenu').querySelectorAll('img[data-cont]').forEach(img => {
-    const clave = img.dataset.cont, mini = img.dataset.mini, gr = img.dataset.gr;
-    (gr ? fotoGrande(gr).catch(() => mini) : Promise.resolve(mini))
-      .then(u => contorno(u, clave))
-      .then(c => { img.src = c; img.removeAttribute('data-cont'); })
-      .catch(() => { img.src = mini; img.classList.add('foto'); });
-  });
 }
 // recorta el lienzo al dibujo (quita el borde vacío de la foto) para que el equipo llene el recuadro
 function recortarContorno(cv, cx) {
@@ -376,6 +360,9 @@ function recortarContorno(cv, cx) {
 /* el contorno de la foto real, en gris con transparencia: desde la 3.46.7 solo la línea exterior, vacía por dentro */
 const CONTORNOS = new Map();
 const ICONO_PREF = [['PERSONAL', /\bBYD\b/i]];
+// (3.47.6) íconos 3D del menú de tipos y equivalencias de los dibujos que no tienen uno propio
+const ICONOS_3D = ['autohormigonera', 'buldozer', 'camabaja', 'camion', 'camioneta', 'cargador', 'excavadora', 'generico', 'motoniveladora', 'retrocargador', 'tanque', 'tractocamion', 'vibrocompactador', 'volqueta'];
+const ICONO_3D = { carrotanque: 'tanque', carrotaller: 'camion', suv: 'camioneta', automovil: 'camioneta', volco: 'volqueta' };
 /* (3.46.7) solo el contorno exterior del equipo, vacío por dentro: el fondo es lo que se alcanza desde el borde de la
    foto sin cruzar el equipo; lo demás es la silueta, y se dibuja solo su borde.
    p: RGBA (Uint8ClampedArray) W×H sobre blanco. Devuelve un alfa (Uint8Array) con la línea, o null. */
