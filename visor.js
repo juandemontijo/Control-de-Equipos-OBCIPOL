@@ -976,6 +976,24 @@ async function arrancar() {
   // y al pasar el buscador, se compacta en un renglón y el buscador queda fijo dentro de ella (como las apps de domicilios)
   const q = $('q'), q2 = $('q2'), hq = barra.querySelector('.hq');
   let compacto = false, cuadro = 0;
+  // (3.47.8) el logo sigue al desplazamiento con un suavizado (se acerca poco a poco a donde debe estar), así la
+  // transición es fluida y lenta aunque el dedo dé saltos; con «reducir movimiento» va directo
+  let logoMeta = 0, logoAct = 0, logoCuadro = 0, logoT = 0;
+  const sinMov = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const pintarLogo = v => {
+    const logo = document.querySelector('.logoMovil'); if (!logo) return;
+    const e = v * v * (3 - 2 * v);                       // suave al empezar y al terminar
+    const o = Math.min(1, Math.max(0, (v - 0.15) / 0.85)); // la opacidad empieza a bajar un poco después
+    logo.style.transform = 'translateY(' + (e * 28).toFixed(1) + 'px) scale(' + (1 - 0.2 * e).toFixed(4) + ')';
+    logo.style.opacity = (1 - o * o * (3 - 2 * o)).toFixed(3);
+  };
+  const pasoLogo = t => {
+    const dt = logoT ? Math.min(64, t - logoT) : 16; logoT = t;
+    logoAct = sinMov ? logoMeta : logoAct + (logoMeta - logoAct) * (1 - Math.exp(-dt / 140));
+    if (Math.abs(logoMeta - logoAct) < 0.002) logoAct = logoMeta;
+    pintarLogo(logoAct);
+    logoCuadro = logoAct === logoMeta ? 0 : requestAnimationFrame(pasoLogo);
+  };
   const vidrio = () => {
     cuadro = 0;
     const y = window.scrollY || document.documentElement.scrollTop;
@@ -988,13 +1006,11 @@ async function arrancar() {
       c = compacto ? y > fondoQ - alto - 24 : y > fondoQ - alto;
     }
     if (document.activeElement === q2) c = true; // mientras se escribe arriba, no se esconde
-    // el logo de OBCIPOL se achica y se desvanece a medida que se baja (ligado al desplazamiento)
+    // el logo de OBCIPOL se achica y se desvanece a medida que se baja; (3.47.8) en un recorrido más largo y suavizado
     const logo = document.querySelector('.logoMovil');
     if (logo && logo.offsetHeight) {
-      const p = Math.min(1, Math.max(0, y / (logo.offsetHeight * 0.9)));
-      const e = p * p * (3 - 2 * p); // suave al empezar y al terminar
-      logo.style.transform = 'translateY(' + (e * 18).toFixed(1) + 'px) scale(' + (1 - 0.22 * e).toFixed(3) + ')';
-      logo.style.opacity = (1 - e).toFixed(3);
+      logoMeta = Math.min(1, Math.max(0, y / (logo.offsetHeight * 1.6)));
+      if (!logoCuadro) { logoT = 0; logoCuadro = requestAnimationFrame(pasoLogo); }
     }
     // el buscador de la página se desvanece al acercarse a la barra, mientras aparece el de arriba
     if (!$('vDatos').classList.contains('oculto')) {
