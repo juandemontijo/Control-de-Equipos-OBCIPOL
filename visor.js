@@ -185,10 +185,68 @@ async function recuperarCopia() {
 let avisoT = 0;
 function aviso(t) { $('sub').textContent = t; clearTimeout(avisoT); avisoT = setTimeout(pintarSub, 2500); }
 
+
+// ------------------------------------------------------------------ (3.49.2) entrada con el logo y su aro de luz
+// Al abrir, #arranque (igual a la imagen de arranque del iPhone) late una vez y el logo sube hasta su lugar en el visor
+// cuando los datos ya están en pantalla.  Después de la clave, el logo de la tarjeta se queda y se acomoda igual.
+const ARR = { t0: performance.now(), vuelo: null };
+const sinMovimiento = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+function vueloDesdeArranque() {
+  const el = document.getElementById('arranque');
+  return el ? { el, ov: el.querySelector('.arr-ov'), lema: el.querySelector('.arr-lema'), min: ARR.t0 + 1150, fondo: true } : null;
+}
+// aterriza el logo en el del visor (si los datos se ven) o se desvanece (si se pide la clave)
+async function aterrizar(modo) {
+  const v = ARR.vuelo || (ARR.vuelo = vueloDesdeArranque());
+  if (!v || v.saliendo) return;
+  v.saliendo = true;
+  const espera = v.min - performance.now();
+  if (espera > 0 && !sinMovimiento()) await new Promise(r => setTimeout(r, espera));
+  const quitar = () => { v.el.remove(); document.querySelectorAll('.llega').forEach(x => x.classList.remove('llega')); if (ARR.vuelo === v) ARR.vuelo = null; };
+  const tOv = document.querySelector('.logoMovil .aroLogo'), tLe = document.querySelector('.logoMovil img.lema');
+  if (sinMovimiento()) { quitar(); return; }
+  if (modo !== 'datos' || !tOv || !tLe || !tOv.getBoundingClientRect().width) {
+    v.el.style.transition = 'opacity .45s ease'; v.el.style.opacity = '0'; setTimeout(quitar, 480); return;
+  }
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  tOv.classList.add('llega'); tLe.classList.add('llega');
+  const ir = (el, t) => {
+    const a = el.getBoundingClientRect(), b = t.getBoundingClientRect();
+    const dx = (b.left + b.width / 2) - (a.left + a.width / 2), dy = (b.top + b.height / 2) - (a.top + a.height / 2), s = b.width / a.width;
+    return el.animate([{ transform: getComputedStyle(el).transform === 'none' ? 'none' : getComputedStyle(el).transform }, { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + s + ')' }],
+      { duration: 900, easing: 'cubic-bezier(.6,0,.2,1)', fill: 'forwards' }).finished;
+  };
+  if (v.fondo) v.el.classList.add('sale');
+  await Promise.all([ir(v.ov, tOv), ir(v.lema, tLe)]).catch(() => {});
+  quitar();
+}
+// después de la clave: el logo de la tarjeta (con el aro que se enciende) se queda en su sitio mientras la tarjeta se va
+function vueloDesdeClave() {
+  const img = document.querySelector('#vEntrada img.logoGrande');
+  if (!img || sinMovimiento()) return;
+  const r = img.getBoundingClientRect(); if (!r.width) return;
+  const el = document.createElement('div'); el.className = 'vuelo'; el.setAttribute('aria-hidden', 'true');
+  el.innerHTML = '<div class="arr-ov"><span class="arr-aro"></span><img src="logo-obcipol-ovalo.png" alt=""></div><img class="arr-lema" src="logo-obcipol-lema.png" alt="">';
+  document.body.appendChild(el);
+  const ov = el.querySelector('.arr-ov'), le = el.querySelector('.arr-lema');
+  const alto = r.width * 250 / 640;   // el óvalo ocupa la parte de arriba del logo (logo-obcipol.jpg, 640 px de ancho)
+  Object.assign(ov.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px' });
+  Object.assign(le.style, { left: r.left + 'px', top: (r.top + alto + 3 * r.width / 640) + 'px', width: r.width + 'px' });
+  img.style.visibility = 'hidden';
+  $('vEntrada').classList.add('saliendo');
+  requestAnimationFrame(() => el.classList.add('aro'));
+  ARR.vuelo = { el, ov, lema: le, min: performance.now() + 450, fondo: false, img };
+}
+function vueloCancelar() {
+  const v = ARR.vuelo; if (!v || v.fondo) return;
+  v.el.remove(); if (v.img) v.img.style.visibility = ''; $('vEntrada').classList.remove('saliendo'); ARR.vuelo = null;
+}
+setTimeout(() => { if (document.getElementById('arranque')) aterrizar('nada'); }, 9000);   // nunca se queda esperando
 // ------------------------------------------------------------------ pantallas
 function pedirClave(txt) {
   $('vDatos').classList.add('oculto'); $('btnAct').classList.add('oculto'); $('btnMenu').classList.add('oculto');
-  $('vEntrada').classList.remove('oculto');
+  $('vEntrada').classList.remove('oculto'); $('vEntrada').classList.remove('saliendo');
+  if (document.getElementById('arranque')) aterrizar('clave');
   $('entradaTxt').textContent = txt || '';   // sin texto la primera vez; solo explica cuando la clave cambió o se olvidó
   $('entradaTxt').hidden = !txt;
   $('claveErr').textContent = '';
@@ -206,8 +264,10 @@ async function entrarConClave(ev) {
     V.llave = llave; V.sal = sobre.sal; V.pendiente = null; V.fotosVer = '';
     await bdGuardar({ llave, sal: sobre.sal });
     $('clave').value = '';
+    vueloDesdeClave();
     await cargar();
   } catch (e) {
+    vueloCancelar();
     $('claveErr').textContent = e instanceof ClaveMala ? 'Clave incorrecta.' : (e instanceof TypeError ? 'Sin conexión a Internet.' : e.message);
   } finally { b.disabled = false; b.textContent = 'Abrir'; }
 }
@@ -221,6 +281,8 @@ function mostrarDatos() {
   $('vEntrada').classList.add('oculto'); $('vDatos').classList.remove('oculto');
   $('btnAct').classList.remove('oculto'); $('btnMenu').classList.remove('oculto');
   pintarSub(); pintar();
+  if (ARR.vuelo && !ARR.vuelo.fondo) $('vDatos').classList.add('entrando');
+  if (ARR.vuelo || document.getElementById('arranque')) aterrizar('datos');
 }
 // fotos en alta definición puestas en lugar de la miniatura: se bajan y descifran cuando se acercan a la pantalla
 let OBS_G = null;
@@ -560,6 +622,44 @@ function usoHtml(e) {
     (l.length < 2 ? '<div class="uso-nota"><b>El registro empezó ' + esc(fmtF(l[0].f)) + '.</b> Cada día se anota la primera y la última lectura del GPS; el valor de un día se completa cuando el equipo trabaja y el GPS reporta.</div>' : '') +
     '<div class="uso-nota">Según ' + (u === 'h' ? 'el horómetro' : 'el odómetro') + ' del GPS: última lectura del día menos la del cierre del día anterior. Se guardan ' + '120 días.</div>';
 }
+/* (3.49.1) datos de Caterpillar VisionLink en la ficha: combustible, DEF, motor, uso de la semana, consumo y fallas */
+function catFichaHtml(e) {
+  const c = e.cat; if (!c) return '';
+  const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, x => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[x]));
+  const N = (n, d) => Number(n).toLocaleString('es-CO', { maximumFractionDigits: d == null ? 1 : d });
+  const H = f => { if (!f) return '—'; const t = new Date(f); return isNaN(t) ? '—' : t.toLocaleString('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).replace(/\./g, ''); };
+  const D = f => { const t = new Date(f + 'T12:00:00'); const s = t.toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric' }).replace(/\./g, ''); return s.charAt(0).toUpperCase() + s.slice(1); };
+  const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
+  const medidor = (p, txt, col) => '<div class="cat-m"><svg viewBox="0 0 120 70" aria-hidden="true"><path d="M10 62a50 50 0 0 1 100 0" class="cat-arco"/>' +
+    (p == null ? '' : '<path d="M10 62a50 50 0 0 1 100 0" class="cat-arco v" style="stroke:' + col + ';stroke-dasharray:' + (157 * Math.max(0, Math.min(100, p)) / 100).toFixed(1) + ' 999"/>') +
+    '<text x="60" y="58" text-anchor="middle">' + (p == null ? '—' : N(p, 0) + ' %') + '</text></svg><b>' + txt + '</b></div>';
+  // días: horas del día = último contador del día menos el cierre del día anterior
+  const ds = (c.dias || []).slice().sort((a, b) => a.f < b.f ? -1 : 1), dias = [];
+  for (let i = 0; i < ds.length; i++) {
+    const a = ds[i], p = i ? ds[i - 1] : null, b = (x0, x1, px) => Math.max(0, x1 - (px != null && px > 0 && px <= x1 ? px : x0));
+    dias.push({ f: a.f, h: b(a.h0 || 0, a.h1 || 0, p && p.h1), r: b(a.r0 || 0, a.r1 || 0, p && p.r1), c: b(a.c0 || 0, a.c1 || 0, p && p.c1) });
+  }
+  const sem = []; for (let k = 6; k >= 0; k--) { const t = new Date(hoy + 'T12:00:00'); t.setDate(t.getDate() - k); const f = t.toISOString().slice(0, 10); sem.push(dias.find(d => d.f === f) || { f, h: 0, r: 0, c: 0 }); }
+  const th = sem.reduce((s, d) => s + d.h, 0), tr = sem.reduce((s, d) => s + Math.min(d.r, d.h), 0), tc = sem.reduce((s, d) => s + d.c, 0);
+  const mx = Math.max(0.1, ...sem.map(d => d.h));
+  let h = '<div class="sec cat-tit">Caterpillar VisionLink</div><div class="cat">';
+  h += '<div class="cat-top"><span>' + E(c.serie || '') + (c.modelo ? ' · ' + E(c.modelo) : '') + '</span><span>Último reporte: <b>' + E(H(c.fecha)) + '</b>' +
+    (c.motor != null ? ' · motor <b class="' + (c.motor ? 'cat-on' : '') + '">' + (c.motor ? 'encendido' : 'apagado') + '</b>' : '') + '</span></div>';
+  if (c.comb != null || c.def != null || c.c24 != null || tc > 0) {
+    h += '<div class="cat-caja"><div class="cat-meds">' + medidor(c.comb, "Combustible", '#f2c94c') + medidor(c.def, 'DEF', '#3b82f6') + '</div><div class="cat-cons">' +
+      (tc > 0 ? '<div><b>' + N(tc, 0) + ' L</b><span>Combustible, últimos 7 días</span></div>' : (c.c24 != null ? '<div><b>' + N(c.c24, 0) + ' L</b><span>Combustible, últimas 24 h</span></div>' : '')) +
+      (tc > 0 && th > 0 ? '<div><b>' + N(tc / th) + ' L/h</b><span>Consumo por hora</span></div>' : '') + '</div></div>' +
+      (c.combF ? '<div class="cat-nota">Nivel de combustible del ' + E(H(c.combF)) + '.</div>' : '');
+  }
+  if (dias.length) {
+    h += '<div class="cat-caja"><div class="cat-uso"><b>' + N(th) + ' h</b> en 7 días' + (th > 0 ? ' · <i class="cat-pt r"></i>' + N(100 * tr / th, 0) + ' % ralentí · <i class="cat-pt t"></i>' + N(100 * (th - tr) / th, 0) + ' % trabajo' : '') + '</div><div class="cat-bars">' +
+      sem.map(d => { const t = Math.max(0, d.h - Math.min(d.r, d.h)), r = Math.min(d.r, d.h); return '<div class="cat-b"><small>' + (d.h > 0 ? N(d.h) : '0') + '</small><span><i class="r" style="height:' + (100 * r / mx).toFixed(1) + '%"></i><i class="t" style="height:' + (100 * t / mx).toFixed(1) + '%"></i></span><em>' + E(D(d.f)) + '</em></div>'; }).join('') +
+      '</div></div>';
+  }
+  const fa = c.fallas || [];
+  h += '<div class="cat-caja"><div class="cat-uso"><b>Códigos de falla</b> · últimos 7 días</div>' + (fa.length ? fa.map(f => '<div class="cat-falla ' + (/high|alta|3/i.test(f.s || '') ? 'g' : /medium|media|2/i.test(f.s || '') ? 'm' : 'b') + '"><b>' + E(f.c || '') + '</b> ' + E(f.d || '') + '<small>' + E(H(f.f)) + (f.s ? ' · ' + E(f.s) : '') + '</small></div>').join('') : '<div class="cat-nota">Sin códigos de falla reportados.</div>') + '</div>';
+  return h + '<div class="cat-nota">Datos de la máquina (Product Link) leídos de Caterpillar VisionLink.</div></div>';
+}
 /* mantenimientos ejecutados (3.44.0): MM-F-33 y secciones de la bitácora MM-F-04, con el documento para abrirlo */
 const MIME = { docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pdf: 'application/pdf' };
 const DOCS = new Map();
@@ -834,7 +934,7 @@ function abrirFicha(id) {
   h += '<table class="dt">' + fila('Tipo', esc(e.tipo)) + fila('Marca y modelo', esc([e.marca, e.modelo].filter(Boolean).join(' '))) + fila('Año', esc(e.anio)) +
     fila('Serie', esc(e.serie)) + fila('Registro', esc(e.registro)) + fila('Base', esc(e.base)) + fila('Situación', esc(SIT_TXT[e.situacion] || e.situacion)) + '</table>';
   const filasMto = (e.mtoOculto || !textoMto(e) ? '' : fila('Estado', '<i class="pt ' + esc(e.mto) + '"></i> ' + esc(textoMto(e)))) +
-    fila('Lectura', e.lectura != null ? esc(fmtN(e.lectura) + ' ' + u) + (e.lecturaFecha ? ' · ' + esc(fmtF(e.lecturaFecha)) : '') + (e.lecturaGps ? ' · GPS' : '') + (e.lecturaVieja ? ' <b>(lectura vieja)</b>' : '') : '') +
+    fila('Lectura', e.lectura != null ? esc(fmtN(e.lectura) + ' ' + u) + (e.lecturaFecha ? ' · ' + esc(fmtF(e.lecturaFecha)) : '') + (e.lecturaGps ? (e.lecturaFuente === 'caterpillar' ? ' · Caterpillar' : ' · GPS') : '') + (e.lecturaVieja ? ' <b>(lectura vieja)</b>' : '') : '') +
     fila('Último mantenimiento', e.ultMto != null ? esc(fmtN(e.ultMto) + ' ' + u) + (e.ultMtoFecha ? ' · ' + esc(fmtF(e.ultMtoFecha)) : '') : '') +
     fila('Próximo mantenimiento', e.proxMto != null ? esc(fmtN(e.proxMto) + ' ' + u) + (e.proxCalculado ? ' (calculado)' : '') : '') +
     fila('Fecha estimada', esc(fmtF(e.estimadoFecha))) + fila('Último PM', esc(e.ultPm)) + fila('Próximo PM', esc(e.proxPm));
@@ -842,6 +942,7 @@ function abrirFicha(id) {
   if (e.situacion === 'operativo') h += gruaHtml(e);
   if (e.revisar) h += '<div class="aviso av" style="margin-top:8px">' + esc(e.revisar) + '</div>';
   h += usoHtml(e);
+  h += catFichaHtml(e);
   h += histHtml(e);
   const docsF = (e.docs || []).filter(d => d.vence); // (3.46.0) solo los que tienen fecha
   if (docsF.length) {
