@@ -236,6 +236,15 @@ function vueloDesdeClave() {
   requestAnimationFrame(() => el.classList.add('aro'));
   ARR.vuelo = { el, ov, min: performance.now() + 300, fondo: false, img };
 }
+// (3.49.9) en el menú: tamaño de la pantalla, si se abrió como app y si hay imagen de entrada para esa pantalla
+// (sin una imagen de su tamaño exacto, el iPhone muestra pantalla blanca al abrir)
+function pantallaInfo() {
+  const imgs = [...document.querySelectorAll('link[rel="apple-touch-startup-image"]')];
+  const hay = imgs.some(l => { try { return matchMedia(l.media).matches; } catch (e) { return false; } });
+  const app = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  $('mPantalla').textContent = 'Pantalla ' + screen.width + '×' + screen.height + ' ×' + (window.devicePixelRatio || 1) +
+    ' · ' + (app ? 'abierto como app' : 'abierto en el navegador') + ' · imagen de entrada: ' + (hay ? 'sí' : 'no');
+}
 function vueloCancelar() {
   const v = ARR.vuelo; if (!v || v.fondo) return;
   v.el.remove(); if (v.img) v.img.style.visibility = ''; $('vEntrada').classList.remove('saliendo'); document.querySelectorAll('.sinLema').forEach(x => x.classList.remove('sinLema')); ARR.vuelo = null;
@@ -1029,7 +1038,7 @@ function enlazar() {
     const t = ev.target.closest('.hm-tog');
     if (t) { const s = t.closest('.hm').querySelector('.hm-mas'); s.hidden = !s.hidden; t.textContent = s.hidden ? 'Ver todo' : 'Ver menos'; }
   });
-  $('btnMenu').onclick = ev => { ev.stopPropagation(); $('menu').classList.toggle('oculto'); };
+  $('btnMenu').onclick = ev => { ev.stopPropagation(); pantallaInfo(); $('menu').classList.toggle('oculto'); };
   document.addEventListener('click', ev => { if (!$('menu').contains(ev.target)) $('menu').classList.add('oculto'); });
   $('mOlvidar').onclick = () => { $('menu').classList.add('oculto'); olvidarClave(); };
   $('q').addEventListener('input', pintar);
