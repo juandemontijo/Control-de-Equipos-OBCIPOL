@@ -189,11 +189,11 @@ function aviso(t) { $('sub').textContent = t; clearTimeout(avisoT); avisoT = set
 // ------------------------------------------------------------------ (3.49.2) entrada con el logo y su aro de luz
 // Al abrir, #arranque (igual a la imagen de arranque del iPhone) late una vez y el logo sube hasta su lugar en el visor
 // cuando los datos ya están en pantalla.  Después de la clave, el logo de la tarjeta se queda y se acomoda igual.
-const ARR = { t0: performance.now(), vuelo: null };
+const ARR = { t0: 0, vuelo: null };   // (3.49.6) desde que se abre la página, no desde que llega visor.js
 const sinMovimiento = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 function vueloDesdeArranque() {
   const el = document.getElementById('arranque');
-  return el ? { el, ov: el.querySelector('.arr-ov'), lema: el.querySelector('.arr-lema'), min: ARR.t0 + 1150, fondo: true } : null;
+  return el ? { el, ov: el.querySelector('.arr-ov'), lema: el.querySelector('.arr-lema'), min: ARR.t0 + 750, fondo: true } : null;
 }
 // aterriza el logo en el del visor (si los datos se ven) o se desvanece (si se pide la clave)
 async function aterrizar(modo) {
@@ -214,7 +214,7 @@ async function aterrizar(modo) {
     const a = el.getBoundingClientRect(), b = t.getBoundingClientRect();
     const dx = (b.left + b.width / 2) - (a.left + a.width / 2), dy = (b.top + b.height / 2) - (a.top + a.height / 2), s = b.width / a.width;
     return el.animate([{ transform: getComputedStyle(el).transform === 'none' ? 'none' : getComputedStyle(el).transform }, { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + s + ')' }],
-      { duration: 900, easing: 'cubic-bezier(.6,0,.2,1)', fill: 'forwards' }).finished;
+      { duration: 650, easing: 'cubic-bezier(.55,0,.2,1)', fill: 'forwards' }).finished;
   };
   if (v.fondo) v.el.classList.add('sale');
   await Promise.all([ir(v.ov, tOv), ir(v.lema, tLe)]).catch(() => {});
@@ -235,7 +235,7 @@ function vueloDesdeClave() {
   img.style.visibility = 'hidden';
   $('vEntrada').classList.add('saliendo');
   requestAnimationFrame(() => el.classList.add('aro'));
-  ARR.vuelo = { el, ov, lema: le, min: performance.now() + 450, fondo: false, img };
+  ARR.vuelo = { el, ov, lema: le, min: performance.now() + 300, fondo: false, img };
 }
 function vueloCancelar() {
   const v = ARR.vuelo; if (!v || v.fondo) return;

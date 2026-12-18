@@ -44,8 +44,9 @@ header.top{position:sticky;top:0;z-index:5;background:transparent;color:#fff;pad
 /* al bajar, la barra se vuelve vidrio esmerilado del color de la marca */
 header.top.vidrio{background:rgba(206,52,22,.74);-webkit-backdrop-filter:blur(20px) saturate(170%);backdrop-filter:blur(20px) saturate(170%);
   box-shadow:0 10px 30px rgba(120,30,10,.22);border-radius:0 0 26px 26px}
-header.top>.logoV{position:relative;width:46px;height:46px;box-shadow:0 2px 8px rgba(120,30,10,.25);flex:none;border-radius:50%;background:#fff;overflow:hidden;isolation:isolate;transition:width .6s cubic-bezier(.22,.61,.36,1),height .6s cubic-bezier(.22,.61,.36,1)}
+header.top>.logoV{position:relative;width:46px;height:46px;box-shadow:0 2px 8px rgba(120,30,10,.25);flex:none;border-radius:50%;background:#fff;overflow:hidden;isolation:isolate;contain:strict;transition:width .6s cubic-bezier(.22,.61,.36,1),height .6s cubic-bezier(.22,.61,.36,1)}
 .logoV img{display:block;width:100%;height:100%;border-radius:50%}
+/* (3.49.6) contain:strict en .logoV: el pulso solo vuelve a dibujar el circulo de 46 px, no la barra */
 /* (3.47.6) anillo con eco tipo radar: un solo pulso blanco nace en el centro como circulo, se abre en el ovalo del logo
    y llega al borde como circulo, con un trazo tenue que lo acompana por fuera; al tocar la circunferencia nace el siguiente (5 s) */
 .logoV i{position:absolute;left:50%;top:50%;width:4%;height:4%;border-radius:50%;transform:translate(-50%,-50%);opacity:0;pointer-events:none;border:1.5px solid #fff;box-shadow:0 0 4px 1px rgba(255,255,255,.9);filter:drop-shadow(0 0 1px rgba(110,20,0,.75)) drop-shadow(0 0 3px rgba(110,20,0,.35));animation:ondaV 5s cubic-bezier(.35,.05,.45,1) infinite}
@@ -87,7 +88,7 @@ main{max-width:1180px;margin:0 auto;padding:14px 14px 40px}
 .aviso.err{background:#fff2ef;border-color:#f6c3b6;color:#8a1d05}
 .aviso.av{background:#fff8e6;border-color:#f1dc9e;color:#6b4c00}
 .res{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
-.tarj{background:rgba(255,255,255,.86);-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);border:1px solid rgba(255,255,255,.7);border-radius:22px;padding:12px 14px;box-shadow:0 8px 24px rgba(90,30,15,.08)}
+.tarj{background:rgba(255,255,255,.93);border:1px solid rgba(255,255,255,.7);border-radius:22px;padding:12px 14px;box-shadow:0 8px 24px rgba(90,30,15,.08)}
 .tarj h3{margin:0 0 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--gris2)}
 .tarj .n{font-size:26px;font-weight:700;line-height:1}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
@@ -132,7 +133,7 @@ button.chip.on{border-color:var(--rojo);color:var(--rojo);box-shadow:0 0 0 2px r
 .tsel-o .tx{flex:1;min-width:0}
 .cuenta{color:var(--gris);font-size:13px;margin:0 0 8px}
 .lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
-.eq{background:#fff;border:1px solid rgba(0,0,0,.045);border-radius:24px;padding:12px;display:grid;grid-template-columns:112px 1fr;gap:12px;text-align:left;width:100%;align-items:start;box-shadow:0 6px 20px rgba(60,25,15,.06);transition:box-shadow .15s,transform .15s}
+.eq{content-visibility:auto;contain-intrinsic-size:auto 150px;background:#fff;border:1px solid rgba(0,0,0,.045);border-radius:24px;padding:12px;display:grid;grid-template-columns:112px 1fr;gap:12px;text-align:left;width:100%;align-items:start;box-shadow:0 6px 20px rgba(60,25,15,.06);transition:box-shadow .15s,transform .15s}
 .eq:hover{box-shadow:0 12px 28px rgba(60,25,15,.11)}
 .eq:active{transform:scale(.985)}
 .eq:active{background:#fafbfc}
@@ -317,25 +318,25 @@ a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top
 /* (3.49.2) entrada: el logo con su aro de luz sobre el degradado (igual a la imagen de arranque del iPhone), late una
    vez y sube hasta su lugar en el visor; despues de la clave, el logo de la tarjeta se queda y se acomoda en su lugar */
 #arranque,.vuelo{position:fixed;inset:0;z-index:9999;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:center}
-#arranque::before{content:"";position:absolute;inset:0;z-index:-1;transition:opacity .85s ease;
+#arranque::before{content:"";position:absolute;inset:0;z-index:-1;transition:opacity .6s ease;
  background:linear-gradient(180deg,#d63a1a 0,#e4593b calc(var(--sup) + 64px),#ef8f78 calc(var(--sup) + 170px),#f8c6b8 calc(var(--sup) + 290px),#fbe6df calc(var(--sup) + 410px),var(--fondo) calc(var(--sup) + 600px)) no-repeat,var(--fondo)}
 #arranque.sale::before{opacity:0}
 .arr-ov{position:relative;width:min(74vw,340px);will-change:transform}.arr-ov img,.arr-lema{display:block;width:100%;height:auto;position:relative;z-index:1}
 .arr-lema{width:min(74vw,340px);margin-top:14px;will-change:transform}
 .arr-aro,.arr-eco{position:absolute;left:-3.5%;right:-3.5%;top:-9%;bottom:-9%;border-radius:50%;pointer-events:none}
-.arr-aro{border:2.5px solid #fff;box-shadow:0 0 14px 3px rgba(255,255,255,.85),inset 0 0 10px 2px rgba(255,255,255,.7);animation:arrAro 1.1s ease-out .15s both}
-.arr-eco{border:2px solid rgba(255,255,255,.9);opacity:0;animation:arrEco 1.1s ease-out .3s both}
+.arr-aro{border:2.5px solid #fff;box-shadow:0 0 14px 3px rgba(255,255,255,.85),inset 0 0 10px 2px rgba(255,255,255,.7);animation:arrAro .75s ease-out .05s both}
+.arr-eco{border:2px solid rgba(255,255,255,.9);opacity:0;animation:arrEco .8s ease-out .12s both}
 @keyframes arrAro{0%{box-shadow:0 0 14px 3px rgba(255,255,255,.85),inset 0 0 10px 2px rgba(255,255,255,.7)}35%{box-shadow:0 0 28px 9px rgba(255,255,255,.95),inset 0 0 14px 3px rgba(255,255,255,.85)}100%{box-shadow:0 0 14px 3px rgba(255,255,255,.85),inset 0 0 10px 2px rgba(255,255,255,.7)}}
 @keyframes arrEco{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(1.35,1.7)}}
 .vuelo{display:block}.vuelo .arr-ov,.vuelo .arr-lema{position:fixed;margin:0}
 .vuelo .arr-aro{opacity:0;transition:opacity .35s ease;animation:none}.vuelo.aro .arr-aro{opacity:1}
 .entrada.saliendo{transition:background .3s,box-shadow .3s,border-color .3s;background:transparent;box-shadow:none;border-color:transparent}
 .entrada.saliendo>*{transition:opacity .25s;opacity:0}
-#vDatos.entrando{animation:entraDatos .7s ease both}@keyframes entraDatos{from{opacity:0}to{opacity:1}}
+#vDatos.entrando{animation:entraDatos .45s ease both}@keyframes entraDatos{from{opacity:0}to{opacity:1}}
 .llega{visibility:hidden}
 @media (prefers-reduced-motion:reduce){.arr-aro,.arr-eco{animation:none}#arranque::before{transition:none}}
 .logoMovil{display:block;text-align:center;margin:10px 0 18px;transform-origin:50% 60%;will-change:transform,opacity;backface-visibility:hidden}
-.logoMovil .aroLogo{position:relative;display:block;width:min(78%,360px);margin:0 auto}
+.logoMovil{will-change:transform,opacity}.logoMovil .aroLogo{position:relative;display:block;width:min(78%,360px);margin:0 auto}
 .logoMovil img.lema{width:min(78%,360px);margin:14px auto 0}
 .logoMovil img{position:relative;z-index:1;width:100%;height:auto;display:block}
 .logoMovil .aroLogo::before{content:"";position:absolute;left:-3.5%;right:-3.5%;top:-9%;bottom:-9%;border-radius:50%;pointer-events:none;border:2.5px solid #fff;box-shadow:0 0 14px 3px rgba(255,255,255,.85),inset 0 0 10px 2px rgba(255,255,255,.7)}
@@ -389,7 +390,7 @@ a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top
 </header>
 <div class="menu oculto" id="menu" role="menu">
   <button id="mOlvidar" role="menuitem">Olvidar la clave en este equipo</button>
-  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.49.4 · solo lectura · datos cifrados</div>
+  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.49.6 · solo lectura · datos cifrados</div>
 </div>
 <main>
   <div id="msg"></div>
@@ -420,9 +421,9 @@ a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top
 </main>
 <dialog id="ficha"><div class="fh"><b id="fTit"></b><button class="ic" id="fCerrar" aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div><div class="fc" id="fCuerpo" tabindex="-1" autofocus></div></dialog>
 <dialog id="formato" aria-labelledby="vTit"><div class="fh"><b id="vTit"></b><button class="ic" id="vCerrar" aria-label="Cerrar el formato"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div><div class="fc" id="vCuerpo" tabindex="-1"></div></dialog>
-<script src="config.js"></script>
-<script src="ilustraciones.js"></script>
-<script src="formatos.js"></script>
-<script src="visor.js"></script>
+<script src="config.js" defer></script>
+<script src="ilustraciones.js" defer></script>
+<script src="formatos.js" defer></script>
+<script src="visor.js" defer></script>
 </body>
 </html>
