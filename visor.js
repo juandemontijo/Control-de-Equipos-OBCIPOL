@@ -217,8 +217,11 @@ async function aterrizar(modo) {
       { duration: 650, easing: 'cubic-bezier(.55,0,.2,1)', fill: 'forwards' }).finished;
   };
   if (v.fondo) v.el.classList.add('sale');
+  ARR.volando = true;
   await ir(v.ov, tOv).catch(() => {});
+  ARR.volando = false;
   quitar();
+  if (ARR.repintar) { ARR.repintar = false; requestAnimationFrame(pintar); }
 }
 // después de la clave: el logo de la tarjeta (con el aro que se enciende) se queda en su sitio mientras la tarjeta se va
 function vueloDesdeClave() {
@@ -235,15 +238,6 @@ function vueloDesdeClave() {
   const lema = document.querySelector('.logoMovil img.lema'); if (lema) lema.classList.add('sinLema');
   requestAnimationFrame(() => el.classList.add('aro'));
   ARR.vuelo = { el, ov, min: performance.now() + 300, fondo: false, img };
-}
-// (3.49.9) en el menú: tamaño de la pantalla, si se abrió como app y si hay imagen de entrada para esa pantalla
-// (sin una imagen de su tamaño exacto, el iPhone muestra pantalla blanca al abrir)
-function pantallaInfo() {
-  const imgs = [...document.querySelectorAll('link[rel="apple-touch-startup-image"]')];
-  const hay = imgs.some(l => { try { return matchMedia(l.media).matches; } catch (e) { return false; } });
-  const app = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
-  $('mPantalla').textContent = 'Pantalla ' + screen.width + '×' + screen.height + ' ×' + (window.devicePixelRatio || 1) +
-    ' · ' + (app ? 'abierto como app' : 'abierto en el navegador') + ' · imagen de entrada: ' + (hay ? 'sí' : 'no');
 }
 function vueloCancelar() {
   const v = ARR.vuelo; if (!v || v.fondo) return;
@@ -577,11 +571,13 @@ function filtrados() {
 const RANGO = { rojo: 0, amarillo: 1, gris: 2, verde: 3 };
 function pintar() {
   if (!V.datos) return;
+  // (3.50.0) mientras el logo vuela no se rearma la lista (eso trababa la animación): se repinta al llegar
+  if (ARR.volando && $('lista').childElementCount) { ARR.repintar = true; return; }
   pintarResumen();
   pintarTipos();
   const l = filtrados().sort((a, b) => (RANGO[a.semaforo] ?? 4) - (RANGO[b.semaforo] ?? 4) || String(a.placa).localeCompare(String(b.placa)));
   $('cuantos').textContent = l.length + (l.length === 1 ? ' equipo' : ' equipos');
-  $('lista').innerHTML = l.length ? l.map(e => {
+  const html = l.length ? l.map(e => {
     const ub = e.ubic ? esc(e.ubic.texto) + (horasDe(e.ubic) != null ? ' · ' + hace(horasDe(e.ubic)) : '') : '';
     const dt = textoDocs(e);
     return '<button class="eq' + (e.situacion !== 'operativo' ? ' fuera' : '') + '" data-id="' + esc(e.id) + '">' +
@@ -593,6 +589,11 @@ function pintar() {
       (e.grua && e.situacion === 'operativo' && e.grua.faltan != null ? '<div class="ln"><i class="pt ' + esc(e.grua.estado) + '"></i><span>' + esc(textoGrua(e.grua)) + '</span></div>' : '') +
       (ub ? '<div class="ub">📍 ' + ub + '</div>' : '') + '</div></button>';
   }).join('') : '<div class="vacio">Ningún equipo coincide con la búsqueda.</div>';
+  // (3.50.0) si la lista no cambió no se vuelve a armar: antes cada actualización (copia guardada, red, GPS) la rehacía
+  // y las fotos parpadeaban al volver a cargarse
+  if (html === V.listaHtml && $('lista').childElementCount) return;
+  V.listaHtml = html;
+  $('lista').innerHTML = html;
   cargarGrandes($('lista'));
   // (3.47.4) después de pintar, sin estorbar: las fotos grandes de lo que está en pantalla
   (window.requestIdleCallback || (f => setTimeout(f, 600)))(precargarVisibles);
@@ -1038,7 +1039,7 @@ function enlazar() {
     const t = ev.target.closest('.hm-tog');
     if (t) { const s = t.closest('.hm').querySelector('.hm-mas'); s.hidden = !s.hidden; t.textContent = s.hidden ? 'Ver todo' : 'Ver menos'; }
   });
-  $('btnMenu').onclick = ev => { ev.stopPropagation(); pantallaInfo(); $('menu').classList.toggle('oculto'); };
+  $('btnMenu').onclick = ev => { ev.stopPropagation(); $('menu').classList.toggle('oculto'); };
   document.addEventListener('click', ev => { if (!$('menu').contains(ev.target)) $('menu').classList.add('oculto'); });
   $('mOlvidar').onclick = () => { $('menu').classList.add('oculto'); olvidarClave(); };
   $('q').addEventListener('input', pintar);
