@@ -1068,6 +1068,7 @@ function enlazar() {
 }
 
 async function arrancar() {
+  document.documentElement.classList.add('vListo');
   enlazar();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   if (!CFG.datos) { pedirClave(); mensaje('El visor no está configurado: falta la dirección de los datos en config.js.', 'err'); return; }

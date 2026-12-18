@@ -33,7 +33,7 @@
   --verde:#1f9d55;--amarillo:#e0a100;--rojoS:#e0301e;--grisS:#9aa0ad;--sup:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box}
 /* fondo: degradado de la marca que se aclara hacia abajo, como las aplicaciones de domicilios */
-html{background:var(--fondo)}
+html{background:#d63a1a}html.vListo{background:var(--fondo)}/* (3.49.4) rojo hasta que carga: nunca un cuadro blanco */
 body{min-height:100vh;background:linear-gradient(180deg,#d63a1a 0,#e4593b calc(var(--sup) + 64px),#ef8f78 calc(var(--sup) + 170px),#f8c6b8 calc(var(--sup) + 290px),#fbe6df calc(var(--sup) + 410px),var(--fondo) calc(var(--sup) + 600px)) no-repeat,var(--fondo)}
 html,body{margin:0;color:var(--texto);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-text-size-adjust:100%}
 button,input,select{font:inherit;color:inherit}
@@ -389,7 +389,7 @@ a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top
 </header>
 <div class="menu oculto" id="menu" role="menu">
   <button id="mOlvidar" role="menuitem">Olvidar la clave en este equipo</button>
-  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.49.3 · solo lectura · datos cifrados</div>
+  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.49.4 · solo lectura · datos cifrados</div>
 </div>
 <main>
   <div id="msg"></div>
