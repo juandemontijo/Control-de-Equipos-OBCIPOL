@@ -193,7 +193,7 @@ const ARR = { t0: 0, vuelo: null };   // (3.49.6) desde que se abre la página, 
 const sinMovimiento = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 function vueloDesdeArranque() {
   const el = document.getElementById('arranque');
-  return el ? { el, ov: el.querySelector('.arr-ov'), lema: el.querySelector('.arr-lema'), min: ARR.t0 + 750, fondo: true } : null;
+  return el ? { el, ov: el.querySelector('.arr-ov'), min: ARR.t0 + 750, fondo: true } : null;
 }
 // aterriza el logo en el del visor (si los datos se ven) o se desvanece (si se pide la clave)
 async function aterrizar(modo) {
@@ -202,14 +202,14 @@ async function aterrizar(modo) {
   v.saliendo = true;
   const espera = v.min - performance.now();
   if (espera > 0 && !sinMovimiento()) await new Promise(r => setTimeout(r, espera));
-  const quitar = () => { v.el.remove(); document.querySelectorAll('.llega').forEach(x => x.classList.remove('llega')); if (ARR.vuelo === v) ARR.vuelo = null; };
+  const quitar = () => { v.el.remove(); document.querySelectorAll('.llega').forEach(x => x.classList.remove('llega')); document.querySelectorAll('.sinLema').forEach(x => x.classList.remove('sinLema')); if (ARR.vuelo === v) ARR.vuelo = null; };
   const tOv = document.querySelector('.logoMovil .aroLogo'), tLe = document.querySelector('.logoMovil img.lema');
   if (sinMovimiento()) { quitar(); return; }
   if (modo !== 'datos' || !tOv || !tLe || !tOv.getBoundingClientRect().width) {
     v.el.style.transition = 'opacity .45s ease'; v.el.style.opacity = '0'; setTimeout(quitar, 480); return;
   }
   await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-  tOv.classList.add('llega'); tLe.classList.add('llega');
+  tOv.classList.add('llega'); tLe.classList.add('sinLema');   // (3.49.8) el lema aparece al final
   const ir = (el, t) => {
     const a = el.getBoundingClientRect(), b = t.getBoundingClientRect();
     const dx = (b.left + b.width / 2) - (a.left + a.width / 2), dy = (b.top + b.height / 2) - (a.top + a.height / 2), s = b.width / a.width;
@@ -217,7 +217,7 @@ async function aterrizar(modo) {
       { duration: 650, easing: 'cubic-bezier(.55,0,.2,1)', fill: 'forwards' }).finished;
   };
   if (v.fondo) v.el.classList.add('sale');
-  await Promise.all([ir(v.ov, tOv), ir(v.lema, tLe)]).catch(() => {});
+  await ir(v.ov, tOv).catch(() => {});
   quitar();
 }
 // después de la clave: el logo de la tarjeta (con el aro que se enciende) se queda en su sitio mientras la tarjeta se va
@@ -226,20 +226,19 @@ function vueloDesdeClave() {
   if (!img || sinMovimiento()) return;
   const r = img.getBoundingClientRect(); if (!r.width) return;
   const el = document.createElement('div'); el.className = 'vuelo'; el.setAttribute('aria-hidden', 'true');
-  el.innerHTML = '<div class="arr-ov"><span class="arr-aro"></span><img src="logo-obcipol-ovalo.png" alt=""></div><img class="arr-lema" src="logo-obcipol-lema.png" alt="">';
+  el.innerHTML = '<div class="arr-ov"><span class="arr-aro"></span><img src="logo-obcipol-ovalo.png" alt=""></div>';
   document.body.appendChild(el);
-  const ov = el.querySelector('.arr-ov'), le = el.querySelector('.arr-lema');
-  const alto = r.width * 250 / 640;   // el óvalo ocupa la parte de arriba del logo (logo-obcipol.jpg, 640 px de ancho)
+  const ov = el.querySelector('.arr-ov');
   Object.assign(ov.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px' });
-  Object.assign(le.style, { left: r.left + 'px', top: (r.top + alto + 3 * r.width / 640) + 'px', width: r.width + 'px' });
-  img.style.visibility = 'hidden';
+  // (3.49.8) el lema de la tarjeta se desvanece con ella; el del visor aparece cuando el logo llega
   $('vEntrada').classList.add('saliendo');
+  const lema = document.querySelector('.logoMovil img.lema'); if (lema) lema.classList.add('sinLema');
   requestAnimationFrame(() => el.classList.add('aro'));
-  ARR.vuelo = { el, ov, lema: le, min: performance.now() + 300, fondo: false, img };
+  ARR.vuelo = { el, ov, min: performance.now() + 300, fondo: false, img };
 }
 function vueloCancelar() {
   const v = ARR.vuelo; if (!v || v.fondo) return;
-  v.el.remove(); if (v.img) v.img.style.visibility = ''; $('vEntrada').classList.remove('saliendo'); ARR.vuelo = null;
+  v.el.remove(); if (v.img) v.img.style.visibility = ''; $('vEntrada').classList.remove('saliendo'); document.querySelectorAll('.sinLema').forEach(x => x.classList.remove('sinLema')); ARR.vuelo = null;
 }
 setTimeout(() => { if (document.getElementById('arranque')) aterrizar('nada'); }, 9000);   // nunca se queda esperando
 // ------------------------------------------------------------------ pantallas
