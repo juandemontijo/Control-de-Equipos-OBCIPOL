@@ -193,7 +193,7 @@ const ARR = { t0: 0, vuelo: null };   // (3.49.6) desde que se abre la página, 
 const sinMovimiento = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 function vueloDesdeArranque() {
   const el = document.getElementById('arranque');
-  return el ? { el, ov: el.querySelector('.arr-ov'), min: ARR.t0 + 750, fondo: true } : null;
+  return el ? { el, ov: el.querySelector('.arr-ov'), min: ARR.t0 + 1000, fondo: true } : null;
 }
 // aterriza el logo en el del visor (si los datos se ven) o se desvanece (si se pide la clave)
 async function aterrizar(modo) {
@@ -212,13 +212,14 @@ async function aterrizar(modo) {
   tOv.classList.add('llega'); tLe.classList.add('sinLema');   // (3.49.8) el lema aparece al final
   const ir = (el, t) => {
     const a = el.getBoundingClientRect(), b = t.getBoundingClientRect();
-    const dx = (b.left + b.width / 2) - (a.left + a.width / 2), dy = (b.top + b.height / 2) - (a.top + a.height / 2), s = b.width / a.width;
+    const dx = (b.left + b.width / 2) - (a.left + a.width / 2), dy = (b.top + b.height / 2) - (a.top + a.height / 2), s = b.width / (el.offsetWidth || a.width);   // ancho sin la escala del «recoge»
     return el.animate([{ transform: getComputedStyle(el).transform === 'none' ? 'none' : getComputedStyle(el).transform }, { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + s + ')' }],
-      { duration: 650, easing: 'cubic-bezier(.55,0,.2,1)', fill: 'forwards' }).finished;
+      { duration: 750, easing: 'cubic-bezier(.6,0,.25,1)', fill: 'forwards' }).finished;
   };
-  if (v.fondo) v.el.classList.add('sale');
   ARR.volando = true;
-  await ir(v.ov, tOv).catch(() => {});
+  const vuelo = ir(v.ov, tOv);   // mide el destino antes de que el visor empiece a acercarse
+  if (v.fondo) { v.el.classList.add('sale'); const vd = $('vDatos'); vd.classList.remove('zoomEntra'); void vd.offsetWidth; vd.classList.add('zoomEntra'); }
+  await vuelo.catch(() => {});
   ARR.volando = false;
   quitar();
   if (ARR.repintar) { ARR.repintar = false; requestAnimationFrame(pintar); }
@@ -564,9 +565,40 @@ function menuTipos(abrir) {
   b.setAttribute('aria-expanded', abrir ? 'true' : 'false');
   if (abrir) { const s = m.querySelector('[aria-selected=true]') || m.querySelector('.tsel-o'); if (s) { s.focus({ preventScroll: true }); s.scrollIntoView({ block: 'nearest' }); } }
 }
+// (3.51.0) operación: los días con uso registrado por el GPS (km de transporte u horas de maquinaria)
+function rangoOper(k) {
+  const hoy = hoyCO();
+  if (k === 'hoy') return [hoy, hoy];
+  if (k === 'semana') return [menosDias(hoy, 6), hoy];
+  if (k === 'mes') return [hoy.slice(0, 8) + '01', hoy];
+  return null;
+}
+function usoEn(e, r) {
+  let s = 0, d = 0;
+  (e.uso || []).forEach(x => { if (x && x.f >= r[0] && x.f <= r[1] && !x.x && x.v > 0) { s += x.v; d++; } });
+  return { s, d };
+}
 function filtrados() {
-  const q = norm($('q').value), cat = $('fCat').value, sit = $('fSit').value, tipo = V.tipo || '';
-  return V.datos.equipos.filter(e => (!cat || e.categoria === cat) && (!sit || e.situacion === sit) && (!tipo || tipoClave(e) === tipo) && (!V.sem || e.semaforo === V.sem) && (!q || textoBusqueda(e).indexOf(q) >= 0));
+  const q = norm($('q').value), cat = $('fCat').value, sit = $('fSit').value, tipo = V.tipo || '', r = rangoOper($('fOper').value);
+  return V.datos.equipos.filter(e => (!cat || e.categoria === cat) && (!sit || e.situacion === sit) && (!tipo || tipoClave(e) === tipo) && (!V.sem || e.semaforo === V.sem) && (!q || textoBusqueda(e).indexOf(q) >= 0) && (!r || usoEn(e, r).s > 0));
+}
+const OPER_TXT = { hoy: 'Operaron hoy', semana: 'Operaron en los últimos 7 días', mes: 'Operaron este mes' };
+function pintarConsol(l) {
+  const k = $('fOper').value, r = rangoOper(k), box = $('consol');
+  if (!r) { box.classList.add('oculto'); box.innerHTML = ''; return; }
+  let km = 0, h = 0, nkm = 0, nh = 0;
+  const filas = l.map(e => ({ e, u: usoEn(e, r), un: e.unidad === 'h' ? 'h' : 'km' })).sort((a, b) => a.un.localeCompare(b.un) || b.u.s - a.u.s);
+  filas.forEach(f => { if (f.un === 'h') { h += f.u.s; nh++; } else { km += f.u.s; nkm++; } });
+  const fechas = r[0] === r[1] ? fmtF(r[0]) : fmtF(r[0]) + ' a ' + fmtF(r[1]);
+  box.innerHTML = '<h3>Consolidado · ' + esc(OPER_TXT[k]) + ' <span style="color:var(--gris);font-weight:500">(' + esc(fechas) + ')</span></h3>' +
+    '<div class="tot"><span>' + filas.length + (filas.length === 1 ? ' equipo' : ' equipos') + '</span>' +
+    (nkm ? '<span>' + fmtD(km) + ' km · ' + nkm + ' de transporte</span>' : '') + (nh ? '<span>' + fmtD(h) + ' h · ' + nh + ' de maquinaria</span>' : '') + '</div>' +
+    (filas.length ? '<table><thead><tr><th>Equipo</th><th class="n">Recorrido / horas</th><th class="n">Días</th><th class="n">Odómetro / horómetro</th></tr></thead><tbody>' +
+      filas.map(f => '<tr data-id="' + esc(f.e.id) + '"><td><b>' + esc(f.e.placa) + '</b><br><span style="color:var(--gris);font-size:12px">' + esc(f.e.tipo || '') + '</span></td>' +
+        '<td class="n">' + fmtD(f.u.s) + ' ' + f.un + '</td><td class="n">' + f.u.d + '</td><td class="n">' + (f.e.lectura != null ? fmtN(f.e.lectura) + ' ' + f.un : '—') + '</td></tr>').join('') +
+      '</tbody></table>' : '') +
+    '<div class="nota">Según el uso diario que reporta el GPS de cada equipo.</div>';
+  box.classList.remove('oculto');
 }
 const RANGO = { rojo: 0, amarillo: 1, gris: 2, verde: 3 };
 function pintar() {
@@ -577,6 +609,7 @@ function pintar() {
   pintarTipos();
   const l = filtrados().sort((a, b) => (RANGO[a.semaforo] ?? 4) - (RANGO[b.semaforo] ?? 4) || String(a.placa).localeCompare(String(b.placa)));
   $('cuantos').textContent = l.length + (l.length === 1 ? ' equipo' : ' equipos');
+  pintarConsol(l);
   const html = l.length ? l.map(e => {
     const ub = e.ubic ? esc(e.ubic.texto) + (horasDe(e.ubic) != null ? ' · ' + hace(horasDe(e.ubic)) : '') : '';
     const dt = textoDocs(e);
@@ -1043,7 +1076,8 @@ function enlazar() {
   document.addEventListener('click', ev => { if (!$('menu').contains(ev.target)) $('menu').classList.add('oculto'); });
   $('mOlvidar').onclick = () => { $('menu').classList.add('oculto'); olvidarClave(); };
   $('q').addEventListener('input', pintar);
-  $('fCat').onchange = pintar; $('fSit').onchange = pintar;
+  $('fCat').onchange = pintar; $('fSit').onchange = pintar; $('fOper').onchange = pintar;
+  $('consol').onclick = ev => { const tr = ev.target.closest('tr[data-id]'); if (tr) { const b = document.querySelector('#lista .eq[data-id="' + CSS.escape(tr.dataset.id) + '"]'); if (b) b.click(); } };
   $('fTipo').onchange = () => { V.tipo = $('fTipo').value; pintar(); };
   $('fTipoBtn').onclick = ev => { ev.stopPropagation(); menuTipos(); };
   $('fTipoMenu').addEventListener('click', ev => {
