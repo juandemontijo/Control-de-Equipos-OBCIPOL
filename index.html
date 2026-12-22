@@ -67,28 +67,34 @@ html,body{margin:0;color:var(--texto);font:15px/1.4 -apple-system,BlinkMacSystem
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .oculto{display:none!important}
-header.top{position:sticky;top:0;z-index:5;background:transparent;color:#fff;padding:calc(16px + var(--sup)) 16px 12px;display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;
-  transition:background .45s,box-shadow .45s,border-radius .45s,padding .6s cubic-bezier(.22,.61,.36,1),-webkit-backdrop-filter .45s,backdrop-filter .45s}
+/* (3.51.3) fija, con un espacio reservado (.barraEsp) del alto normal: al compactarse ya no empuja la lista ni la
+   obliga a reacomodarse en cada cuadro de la transición */
+.barraEsp{height:calc(82px + var(--sup))}
+html.atras header.top{position:absolute;top:var(--yAtras,0px)}
+header.top{position:fixed;top:0;left:0;right:0;z-index:5;background:transparent;color:#fff;padding:calc(16px + var(--sup)) 16px 12px;display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;
+  transition:background .45s,box-shadow .45s,border-radius .45s,-webkit-backdrop-filter .45s,backdrop-filter .45s}
 /* al bajar, la barra se vuelve vidrio esmerilado del color de la marca */
 header.top.vidrio{background:rgba(206,52,22,.74);-webkit-backdrop-filter:blur(20px) saturate(170%);backdrop-filter:blur(20px) saturate(170%);
   box-shadow:0 10px 30px rgba(120,30,10,.22);border-radius:0 0 26px 26px}
-header.top>.logoV{position:relative;width:46px;height:46px;box-shadow:0 2px 8px rgba(120,30,10,.25);flex:none;border-radius:50%;background:#fff;overflow:hidden;isolation:isolate;contain:strict;transition:width .6s cubic-bezier(.22,.61,.36,1),height .6s cubic-bezier(.22,.61,.36,1)}
+header.top>.logoV{position:relative;width:46px;height:46px;box-shadow:0 2px 8px rgba(120,30,10,.25);flex:none;border-radius:50%;background:#fff;overflow:hidden;isolation:isolate;contain:strict}
 .logoV img{display:block;width:100%;height:100%;border-radius:50%}
 /* (3.49.6) contain:strict en .logoV: el pulso solo vuelve a dibujar el circulo de 46 px, no la barra */
 /* (3.47.6) anillo con eco tipo radar: un solo pulso blanco nace en el centro como circulo, se abre en el ovalo del logo
    y llega al borde como circulo, con un trazo tenue que lo acompana por fuera; al tocar la circunferencia nace el siguiente (5 s) */
-.logoV i{position:absolute;left:50%;top:50%;width:4%;height:4%;border-radius:50%;transform:translate(-50%,-50%);opacity:0;pointer-events:none;border:1.5px solid #fff;box-shadow:0 0 4px 1px rgba(255,255,255,.9);filter:drop-shadow(0 0 1px rgba(110,20,0,.75)) drop-shadow(0 0 3px rgba(110,20,0,.35));animation:ondaV 5s cubic-bezier(.35,.05,.45,1) infinite}
+.logoV i{position:absolute;left:0;top:0;width:100%;height:100%;border-radius:50%;transform:scale(.04);opacity:0;will-change:transform,opacity;pointer-events:none;border:1.5px solid #fff;box-shadow:0 0 4px 1px rgba(255,255,255,.9);filter:drop-shadow(0 0 1px rgba(110,20,0,.75)) drop-shadow(0 0 3px rgba(110,20,0,.35));animation:ondaV 5s cubic-bezier(.35,.05,.45,1) infinite}
 .logoV i::after{content:"";position:absolute;inset:-14%;border-radius:50%;border:1px solid rgba(255,255,255,.45)}
-@keyframes ondaV{0%{width:4%;height:4%;opacity:0}6%{opacity:1}45%{width:86%;height:34%}88%{opacity:1}100%{width:100%;height:100%;opacity:0}}
+/* (3.51.3) con transform (la tarjeta gráfica): animar ancho/alto obligaba a recalcular la página en cada cuadro */
+@keyframes ondaV{0%{transform:scale(.04);opacity:0}6%{opacity:1}45%{transform:scale(.86,.34)}88%{opacity:1}100%{transform:scale(1);opacity:0}}
 @media (prefers-reduced-motion:reduce){.logoV i{animation:none;display:none}}
-header.top b,header.top small,header.top .ic{transition:font-size .6s cubic-bezier(.22,.61,.36,1),margin .6s cubic-bezier(.22,.61,.36,1),width .6s cubic-bezier(.22,.61,.36,1),height .6s cubic-bezier(.22,.61,.36,1)}
+/* (3.51.3) sin transiciones de tamaño de letra, ancho o alto (redibujaban el texto y la barra en cada cuadro): el cambio
+   es inmediato y lo suavizan el fundido del título y el buscador que entra deslizándose */
 header.top .tit.fundido{animation:aparece .55s cubic-bezier(.22,.61,.36,1)}
 #q{transition:opacity .2s linear}
 @keyframes aparece{from{opacity:.25}to{opacity:1}}
 /* al bajar más allá del buscador (como las apps de domicilios): la barra se compacta en un renglón y el buscador
    sube y queda fijo dentro de ella */
 header.top .hq{flex:0 0 100%;padding:0 2px 8px;max-height:0;opacity:0;overflow:hidden;transform:translateY(22px) scale(.96);pointer-events:none;
-  transition:max-height .65s cubic-bezier(.22,.61,.36,1),opacity .5s cubic-bezier(.22,.61,.36,1),transform .65s cubic-bezier(.22,.61,.36,1),margin .65s cubic-bezier(.22,.61,.36,1)}
+  transition:opacity .45s cubic-bezier(.22,.61,.36,1),transform .55s cubic-bezier(.22,.61,.36,1)}
 header.top .hq input{width:100%;height:46px;border:0;border-radius:999px;color:var(--texto);padding:0 16px 0 46px;box-shadow:0 6px 18px rgba(90,20,5,.18);
   background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231d1f2a' stroke-width='2.6' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5 20 20'/%3E%3C/svg%3E") no-repeat 16px 50%/20px 20px}
 header.top .hq input{display:block;max-width:760px;margin:0 auto}
@@ -110,6 +116,13 @@ header.top small{display:block;font-size:12.5px;opacity:.95;white-space:nowrap;o
 .ic:active{background:rgba(255,255,255,.34)}
 .ic svg{width:22px;height:22px}
 .girando svg{animation:giro 1s linear infinite}
+/* (3.51.4) al tocar «Actualizar», una luz recorre el borde inferior de la barra mientras carga (solo transform y opacidad) */
+header.top .linea{position:absolute;left:18px;right:18px;bottom:0;height:3px;border-radius:3px;overflow:hidden;background:rgba(255,255,255,.18);opacity:0;pointer-events:none;transition:opacity .4s ease}
+header.top .linea::before{content:"";position:absolute;top:0;bottom:0;left:0;width:45%;background:linear-gradient(90deg,rgba(255,255,255,0),#fff 35%,#fff 65%,rgba(255,255,255,0));box-shadow:0 0 10px 2px rgba(255,255,255,.9);transform:translateX(-100%)}
+header.top.cargando .linea{opacity:1}
+header.top.cargando .linea::before{animation:barreLinea 1.1s ease-in-out infinite}
+@keyframes barreLinea{to{transform:translateX(250%)}}
+@media (prefers-reduced-motion:reduce){header.top.cargando .linea::before{animation:none;transform:none;width:100%;opacity:.6}}
 @keyframes giro{to{transform:rotate(360deg)}}
 main{max-width:1180px;margin:0 auto;padding:14px 14px 40px}
 .aviso{border-radius:12px;padding:12px 14px;margin:0 0 12px;font-size:14px;background:#fff;border:1px solid var(--borde)}
@@ -169,7 +182,8 @@ button.chip.on{border-color:var(--rojo);color:var(--rojo);box-shadow:0 0 0 2px r
 .tsel-o .tx{flex:1;min-width:0}
 .cuenta{color:var(--gris);font-size:13px;margin:0 0 8px}
 .lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
-.eq{content-visibility:auto;contain-intrinsic-size:auto 150px;background:#fff;border:1px solid rgba(0,0,0,.045);border-radius:24px;padding:12px;display:grid;grid-template-columns:112px 1fr;gap:12px;text-align:left;width:100%;align-items:start;box-shadow:0 6px 20px rgba(60,25,15,.06);transition:box-shadow .15s,transform .15s}
+/* (3.51.3) sin content-visibility: al desplazar obligaba a reacomodar en cada cuadro las tarjetas que entraban y salían */
+.eq{background:#fff;border:1px solid rgba(0,0,0,.045);border-radius:24px;padding:12px;display:grid;grid-template-columns:112px 1fr;gap:12px;text-align:left;width:100%;align-items:start;box-shadow:0 6px 20px rgba(60,25,15,.06);transition:box-shadow .15s,transform .15s}
 .eq:hover{box-shadow:0 12px 28px rgba(60,25,15,.11)}
 .eq:active{transform:scale(.985)}
 .eq:active{background:#fafbfc}
@@ -382,14 +396,18 @@ a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top
 .logoMovil img.lema{width:min(78%,360px);margin:14px auto 0}
 .logoMovil img{position:relative;z-index:1;width:100%;height:auto;display:block}
 .logoMovil .aroLogo::before{content:"";position:absolute;left:-3.5%;right:-3.5%;top:-9%;bottom:-9%;border-radius:50%;pointer-events:none;border:2.5px solid #fff;box-shadow:0 0 14px 3px rgba(255,255,255,.85),inset 0 0 10px 2px rgba(255,255,255,.7)}
-/* (3.51.2) movimiento permanente: una luz da una vuelta al aro (3 s), se desvanece y deja el logo limpio 5 s; se repite */
-@property --angLuz{syntax:"<angle>";inherits:false;initial-value:0deg}
-.logoMovil .luzAro{position:absolute;left:-3.5%;right:-3.5%;top:-9%;bottom:-9%;margin:-2px;border-radius:50%;z-index:2;pointer-events:none;opacity:0;
- border:6px solid transparent;background:conic-gradient(from var(--angLuz),transparent 0 62%,rgba(255,255,255,.35) 75%,#fff 90%,#fff 94%,transparent 100%) border-box;
- -webkit-mask:linear-gradient(#000 0 0) padding-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) padding-box exclude,linear-gradient(#000 0 0);
- filter:drop-shadow(0 0 5px #fff) drop-shadow(0 0 10px rgba(255,255,255,.8));animation:luzAro 8s linear 2.2s infinite}
-@keyframes luzAro{0%{--angLuz:0deg;opacity:0}6%{opacity:1}30%{opacity:1}37.5%{--angLuz:360deg;opacity:0}100%{--angLuz:360deg;opacity:0}}
-@media (prefers-reduced-motion:reduce){.logoMovil .luzAro{animation:none;display:none}}
+/* (3.51.2) movimiento permanente: una luz da una vuelta al aro (3 s), se desvanece y deja el logo limpio 5 s; se repite.
+   (3.51.3) solo transform y opacidad: el giro lo hace la tarjeta gráfica y no recalcula ni redibuja la página en cada cuadro */
+.logoMovil .luzAro{position:absolute;left:-5%;right:-5%;top:-13%;bottom:-13%;border-radius:50%;z-index:2;pointer-events:none;overflow:hidden;opacity:0;
+ -webkit-mask:radial-gradient(closest-side,transparent 83%,rgba(0,0,0,.35) 87.5%,#000 91%,#000 93%,rgba(0,0,0,.35) 96%,transparent 100%);
+ mask:radial-gradient(closest-side,transparent 83%,rgba(0,0,0,.35) 87.5%,#000 91%,#000 93%,rgba(0,0,0,.35) 96%,transparent 100%);
+ will-change:opacity;animation:luzAroV 8s linear 2.2s infinite}
+.logoMovil .luzAro::before{content:"";position:absolute;left:50%;top:50%;width:140%;aspect-ratio:1;margin-left:-70%;transform:translateY(-50%) rotate(0deg);
+ background:conic-gradient(transparent 0 62%,rgba(255,255,255,.4) 76%,#fff 89%,#fff 94%,transparent 100%);will-change:transform;animation:luzAroG 8s linear 2.2s infinite}
+.logoMovil.fuera .luzAro{animation:none;display:none}html.desplazando .logoV i,html.desplazando .luzAro,html.desplazando .luzAro::before{animation-play-state:paused}
+@keyframes luzAroV{0%{opacity:0}6%,30%{opacity:1}37.5%,100%{opacity:0}}
+@keyframes luzAroG{0%{transform:translateY(-50%) rotate(0deg)}37.5%,100%{transform:translateY(-50%) rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.logoMovil .luzAro{animation:none;display:none}.logoMovil .luzAro::before{animation:none}}
 .entrada h1{font-size:22px;margin:0 0 6px;letter-spacing:-.01em}
 .entrada p{color:var(--gris);margin:0 0 18px}
 .btn{border:0;border-radius:999px;background:linear-gradient(135deg,#ea3d12,#c9290a);color:#fff;font-weight:700;padding:12px 18px;min-height:48px;font-size:16px;box-shadow:0 6px 16px rgba(200,40,10,.25)}
@@ -436,11 +454,13 @@ a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top
   <div class="tit"><b>Control de equipos</b><small id="sub">Última lectura: —</small></div>
   <button class="ic oculto" id="btnAct" aria-label="Actualizar" title="Actualizar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
   <button class="ic oculto" id="btnMenu" aria-label="Menú" title="Menú"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
+  <i class="linea" aria-hidden="true"></i>
   <div class="hq" aria-hidden="true"><input id="q2" type="search" placeholder="Buscar placa, marca, modelo, serie…" autocomplete="off" aria-label="Buscar" tabindex="-1"></div>
 </header>
+<div class="barraEsp" aria-hidden="true"></div>
 <div class="menu oculto" id="menu" role="menu">
   <button id="mOlvidar" role="menuitem">Olvidar la clave en este equipo</button>
-  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.51.2 · solo lectura · datos cifrados</div>
+  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.51.4 · solo lectura · datos cifrados</div>
 </div>
 <main>
   <div id="msg"></div>

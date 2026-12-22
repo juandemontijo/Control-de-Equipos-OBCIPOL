@@ -109,6 +109,8 @@ function mensaje(html, clase) { $('msg').innerHTML = html ? '<div class="aviso '
 async function cargar(manual) {
   if (V.cargando) return;
   V.cargando = true; $('btnAct').classList.add('girando');
+  const barraT = document.querySelector('header.top'), lineaDesde = Date.now();
+  if (manual && barraT) barraT.classList.add('cargando');   // (3.51.4) luz en la barra al tocar «Actualizar»
   try {
     const sobre = await bajar('visor_flota.cifrado', !!manual);
     if (!V.llave || V.sal !== sobre.sal) { V.pendiente = sobre; return pedirClave(V.llave ? 'La clave del visor cambió. Escriba la clave nueva.' : ''); }
@@ -151,7 +153,11 @@ async function cargar(manual) {
       mensaje(V.datos ? 'Sin conexión: se muestran los últimos datos guardados en este equipo.' : 'Sin conexión a Internet.', 'av');
       if (!V.datos && !V.llave) pedirClave();
     } else { if (!V.datos && !V.llave) pedirClave(); mensaje(esc(e.message), e.sinDatos ? 'av' : 'err'); }
-  } finally { V.cargando = false; $('btnAct').classList.remove('girando'); }
+  } finally {
+    V.cargando = false; $('btnAct').classList.remove('girando');
+    // la luz se ve al menos una pasada completa aunque los datos lleguen enseguida
+    if (manual && barraT) setTimeout(() => barraT.classList.remove('cargando'), Math.max(0, 1100 - (Date.now() - lineaDesde)));
+  }
 }
 // la ficha abierta se vuelve a pintar con los datos nuevos, en el mismo punto (no si hay un archivo abierto encima)
 function refrescarFicha(antes) {
@@ -955,6 +961,7 @@ function abrirVentana(d, desde) {
     d.style.transformOrigin = Math.round(c.left + c.width / 2 - r.left) + 'px ' + Math.round(c.top + c.height / 2 - r.top) + 'px';
   } else d.style.transformOrigin = '';
   if (MOVIL() && d.id === 'ficha') document.body.style.transformOrigin = '50% ' + Math.round((window.scrollY || 0) + window.innerHeight / 2) + 'px'; // se achica alrededor de lo que se ve
+  if (MOVIL() && d.id === 'ficha') document.documentElement.style.setProperty('--yAtras', Math.round(window.scrollY || 0) + 'px');   // (3.51.3) la barra fija se encoge con la página
   document.documentElement.classList.toggle('atras', MOVIL() && d.id === 'ficha');
 }
 function cerrarVentana(d, luego) {
@@ -1159,6 +1166,7 @@ async function arrancar() {
     const logo = document.querySelector('.logoMovil');
     if (logo && logo.offsetHeight) {
       logoMeta = Math.min(1, Math.max(0, y / (logo.offsetHeight * 1.6)));
+      logo.classList.toggle('fuera', y > 4);   // (3.51.3) la luz del aro solo corre con el logo a la vista
       if (!logoCuadro) { logoT = 0; logoCuadro = requestAnimationFrame(pasoLogo); }
     }
     // el buscador de la página se desvanece al acercarse a la barra, mientras aparece el de arriba
@@ -1176,9 +1184,23 @@ async function arrancar() {
       else if (document.activeElement === q2) q2.blur();
     }
   };
-  window.addEventListener('scroll', () => { if (!cuadro) cuadro = requestAnimationFrame(vidrio); }, { passive: true });
+  // (3.51.3) mientras se desplaza la página no corre ninguna animación de adorno: así cada cuadro solo mueve la lista
+  let quietoT = 0;
+  const raiz = document.documentElement;
+  window.addEventListener('scroll', () => {
+    if (!cuadro) cuadro = requestAnimationFrame(vidrio);
+    if (!quietoT) raiz.classList.add('desplazando'); else clearTimeout(quietoT);
+    quietoT = setTimeout(() => { quietoT = 0; raiz.classList.remove('desplazando'); }, 250);
+  }, { passive: true });
+  // (3.51.3) el espacio reservado mide lo que la barra en su forma normal (no mientras está compacta o cambiando)
+  const esp = document.querySelector('.barraEsp');
+  let espT = 0;
+  const medirEsp = () => { if (esp && !compacto && !barra.classList.contains('compacto')) esp.style.height = barra.offsetHeight + 'px'; };
+  window.addEventListener('resize', () => { clearTimeout(espT); espT = setTimeout(medirEsp, 750); }, { passive: true });
+  if (window.ResizeObserver) new ResizeObserver(() => { clearTimeout(espT); espT = setTimeout(medirEsp, 750); }).observe(barra);
   window.addEventListener('resize', vidrio, { passive: true });
   vidrio();
+  medirEsp();
   // los dos buscadores son el mismo
   q2.addEventListener('input', () => { q.value = q2.value; pintar(); });
   q.addEventListener('input', () => { q2.value = q.value; });
