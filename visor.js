@@ -221,6 +221,10 @@ async function aterrizar(modo) {
   if (v.fondo) { v.el.classList.add('sale'); const vd = $('vDatos'); vd.classList.remove('zoomEntra'); void vd.offsetWidth; vd.classList.add('zoomEntra'); }
   await vuelo.catch(() => {});
   ARR.volando = false;
+  if (v.fondo) {   // (3.51.2) el logo ya llegó: la entrada desenfocada termina de desvanecerse sin tapar el logo del visor
+    document.querySelectorAll('.llega').forEach(x => x.classList.remove('llega')); v.ov.style.visibility = 'hidden';
+    await new Promise(r => setTimeout(r, 600));
+  }
   quitar();
   if (ARR.repintar) { ARR.repintar = false; requestAnimationFrame(pintar); }
 }

@@ -354,9 +354,9 @@ a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top
 /* (3.49.2) entrada: el logo con su aro de luz sobre el degradado (igual a la imagen de arranque del iPhone), late una
    vez y sube hasta su lugar en el visor; despues de la clave, el logo de la tarjeta se queda y se acomoda en su lugar */
 #arranque,.vuelo{position:fixed;inset:0;z-index:9999;pointer-events:none;display:flex;flex-direction:column;align-items:center;justify-content:center}
-#arranque::before{content:"";position:absolute;inset:0;z-index:-1;transition:opacity .7s ease,filter .7s ease;will-change:opacity,filter;
+#arranque::before{content:"";position:absolute;inset:0;z-index:-1;transition:opacity 1.3s ease,filter 1.3s ease;will-change:opacity,filter;
  background:linear-gradient(180deg,#d63a1a 0,#e4593b calc(var(--sup) + 64px),#ef8f78 calc(var(--sup) + 170px),#f8c6b8 calc(var(--sup) + 290px),#fbe6df calc(var(--sup) + 410px),var(--fondo) calc(var(--sup) + 600px)) no-repeat,var(--fondo)}
-/* (3.51.1) entrada con desenfoque: pulso + destello, el logo se recoge y sube; el fondo se desenfoca y se desvanece en su
+/* (3.51.1, más largo en 3.51.2) entrada con desenfoque: pulso + destello, el logo se recoge y sube; el fondo se desenfoca y se desvanece en su
    lugar (sin cortina) y el visor pasa de borroso a nítido */
 #arranque.sale::before{opacity:0;filter:blur(18px)}
 .arr-ov{position:relative;width:min(74vw,340px);will-change:transform}.arr-ov img,.arr-lema{display:block;width:100%;height:auto;position:relative;z-index:1}
@@ -365,7 +365,7 @@ a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top
 .arr-aro{border:2.5px solid #fff;box-shadow:0 0 14px 3px rgba(255,255,255,.85),inset 0 0 10px 2px rgba(255,255,255,.7);animation:arrAro .6s ease-out .4s both}
 .arr-eco{border:2px solid rgba(255,255,255,.9);opacity:0;animation:arrEco .8s ease-out .45s both}
 #arranque .arr-ov{animation:arrRecoge .3s ease-out .55s both}@keyframes arrRecoge{to{transform:scale(.94)}}
-#vDatos.zoomEntra{animation:zoomEntra .8s ease both}@keyframes zoomEntra{from{filter:blur(8px);opacity:.35}to{filter:none;opacity:1}}
+#vDatos.zoomEntra{animation:zoomEntra 1.4s ease both}@keyframes zoomEntra{from{filter:blur(8px);opacity:.35}to{filter:none;opacity:1}}
 @keyframes arrAro{0%{box-shadow:0 0 14px 3px rgba(255,255,255,.85),inset 0 0 10px 2px rgba(255,255,255,.7)}45%{box-shadow:0 0 60px 26px rgba(255,255,255,.95),inset 0 0 18px 4px #fff}100%{box-shadow:0 0 14px 3px rgba(255,255,255,.85),inset 0 0 10px 2px rgba(255,255,255,.7)}}
 @keyframes arrEco{0%{opacity:.9;transform:scale(1)}100%{opacity:0;transform:scale(1.35,1.7)}}
 .vuelo{display:block}.vuelo .arr-ov,.vuelo .arr-lema{position:fixed;margin:0}
@@ -382,6 +382,14 @@ a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top
 .logoMovil img.lema{width:min(78%,360px);margin:14px auto 0}
 .logoMovil img{position:relative;z-index:1;width:100%;height:auto;display:block}
 .logoMovil .aroLogo::before{content:"";position:absolute;left:-3.5%;right:-3.5%;top:-9%;bottom:-9%;border-radius:50%;pointer-events:none;border:2.5px solid #fff;box-shadow:0 0 14px 3px rgba(255,255,255,.85),inset 0 0 10px 2px rgba(255,255,255,.7)}
+/* (3.51.2) movimiento permanente: una luz da una vuelta al aro (3 s), se desvanece y deja el logo limpio 5 s; se repite */
+@property --angLuz{syntax:"<angle>";inherits:false;initial-value:0deg}
+.logoMovil .luzAro{position:absolute;left:-3.5%;right:-3.5%;top:-9%;bottom:-9%;margin:-2px;border-radius:50%;z-index:2;pointer-events:none;opacity:0;
+ border:6px solid transparent;background:conic-gradient(from var(--angLuz),transparent 0 62%,rgba(255,255,255,.35) 75%,#fff 90%,#fff 94%,transparent 100%) border-box;
+ -webkit-mask:linear-gradient(#000 0 0) padding-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) padding-box exclude,linear-gradient(#000 0 0);
+ filter:drop-shadow(0 0 5px #fff) drop-shadow(0 0 10px rgba(255,255,255,.8));animation:luzAro 8s linear 2.2s infinite}
+@keyframes luzAro{0%{--angLuz:0deg;opacity:0}6%{opacity:1}30%{opacity:1}37.5%{--angLuz:360deg;opacity:0}100%{--angLuz:360deg;opacity:0}}
+@media (prefers-reduced-motion:reduce){.logoMovil .luzAro{animation:none;display:none}}
 .entrada h1{font-size:22px;margin:0 0 6px;letter-spacing:-.01em}
 .entrada p{color:var(--gris);margin:0 0 18px}
 .btn{border:0;border-radius:999px;background:linear-gradient(135deg,#ea3d12,#c9290a);color:#fff;font-weight:700;padding:12px 18px;min-height:48px;font-size:16px;box-shadow:0 6px 16px rgba(200,40,10,.25)}
@@ -432,7 +440,7 @@ a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top
 </header>
 <div class="menu oculto" id="menu" role="menu">
   <button id="mOlvidar" role="menuitem">Olvidar la clave en este equipo</button>
-  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.51.1 · solo lectura · datos cifrados</div>
+  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.51.2 · solo lectura · datos cifrados</div>
 </div>
 <main>
   <div id="msg"></div>
@@ -448,7 +456,7 @@ a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top
     </form>
   </section>
   <section id="vDatos" class="oculto">
-    <div class="logoMovil"><span class="aroLogo"><img src="logo-obcipol-ovalo.png" alt="OBCIPOL" decoding="async"></span><img class="lema" src="logo-obcipol-lema.png" alt="Solución Integral de Ingeniería" decoding="async"></div>
+    <div class="logoMovil"><span class="aroLogo"><img src="logo-obcipol-ovalo.png" alt="OBCIPOL" decoding="async"><i class="luzAro" aria-hidden="true"></i></span><img class="lema" src="logo-obcipol-lema.png" alt="Solución Integral de Ingeniería" decoding="async"></div>
     <div class="res" id="res"></div>
     <div class="filtros">
       <input id="q" type="search" placeholder="Buscar placa, marca, modelo, serie…" autocomplete="off" aria-label="Buscar">
