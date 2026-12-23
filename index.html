@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://raw.githubusercontent.com https://api.github.com; form-action 'self'; base-uri 'self'; object-src 'none'; frame-src blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self' https://raw.githubusercontent.com https://api.github.com; form-action 'self'; base-uri 'self'; object-src 'none'; frame-src blob:">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#d83c1c">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -441,6 +441,40 @@ a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top
   #fSem .chip .pt{width:8px;height:8px}}
 @media (max-width:379px){#fSem{grid-template-columns:repeat(3,1fr);justify-content:stretch}#fSem .chip{padding:6px 6px}}
 @media (max-width:420px){.eq{grid-template-columns:96px 1fr}.img{width:96px}.lista{grid-template-columns:1fr}}
+/* (3.53.0) vista por mapa o por lista */
+.mapaV{display:none;position:relative;overflow:hidden;border-radius:24px;background:#eef0f3;height:calc(100dvh - 124px - var(--sup));min-height:360px;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:0 6px 20px rgba(60,25,15,.06);border:1px solid rgba(0,0,0,.05);cursor:grab}
+.mapaV:active{cursor:grabbing}
+html.vMapa .mapaV{display:block}
+html.vMapa #lista,html.vMapa #consol{display:none}
+html.vMapa #vDatos{padding-bottom:60vh}
+.mTes,.mPins{position:absolute;inset:0;transform-origin:0 0}
+.mTes{filter:grayscale(1) contrast(.9) brightness(1.07)}
+.mTes img{position:absolute;left:0;top:0;width:256px;height:256px;opacity:0;transition:opacity .25s;pointer-events:none;will-change:transform}
+.mTes img.ok{opacity:1}
+.mPin{position:absolute;left:0;top:0;border:0;padding:0;background:none;cursor:pointer;will-change:transform}
+.mPin>span{position:absolute;bottom:9px;left:0;transform:translateX(-50%);display:flex;align-items:center;gap:6px;white-space:nowrap;background:#fff;color:var(--texto);font:700 13.5px/1 system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:.2px;padding:8px 11px;border-radius:9px;box-shadow:0 3px 12px rgba(0,0,0,.22)}
+.mPin>span::after{content:"";position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-bottom:0;border-top-color:#fff}
+.mPin .pt{width:9px;height:9px;flex:none}
+.mPin.grupo>span{background:#111;color:#fff;font-size:14px;padding:9px 13px}
+.mPin.grupo>span::after{border-top-color:#111}
+.mPin:hover>span,.mPin:focus-visible>span{box-shadow:0 0 0 3px rgba(224,48,10,.35),0 3px 12px rgba(0,0,0,.22);outline:0}
+.mCuenta{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:rgba(40,42,48,.78);color:#fff;font-size:13.5px;padding:8px 14px;border-radius:999px;white-space:nowrap;pointer-events:none;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.mCuenta span{opacity:.85;font-weight:500}
+.mCtl{position:absolute;right:12px;top:58px;display:flex;flex-direction:column;background:#fff;border-radius:14px;box-shadow:0 3px 12px rgba(0,0,0,.18);overflow:hidden}
+.mCtl button{width:42px;height:42px;border:0;background:#fff;font:600 22px/1 system-ui,sans-serif;color:var(--texto);cursor:pointer;display:grid;place-items:center}
+.mCtl button+button{border-top:1px solid var(--borde)}
+.mCtl svg{width:19px;height:19px}
+.mPop{position:absolute;left:12px;right:12px;bottom:76px;max-height:48%;overflow:auto;background:#fff;border-radius:18px;box-shadow:0 8px 30px rgba(0,0,0,.25);padding:10px}
+.mPop>b{display:block;padding:4px 6px 8px;font-size:13px;color:var(--gris)}
+.mPop button{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;padding:10px 6px;border-top:1px solid var(--borde);text-align:left;font-size:15px;color:var(--texto);cursor:pointer}
+.mPop button span{font-weight:700}.mPop button small{color:var(--gris);margin-left:auto;font-size:12.5px}
+.mAtr{position:absolute;right:8px;bottom:6px;font-size:10.5px;color:#555;background:rgba(255,255,255,.75);padding:1px 6px;border-radius:6px;text-decoration:none}
+.vistaBtn{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:10px;background:#111;color:#fff;border:0;border-radius:999px;padding:13px 22px;font:700 16px/1 system-ui,-apple-system,"Segoe UI",sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.28);cursor:pointer;transition:transform .15s}
+.vistaBtn:active{transform:translateX(-50%) scale(.96)}
+.vistaBtn svg{width:22px;height:22px}
+.vistaBtn.oculto{display:none}
+body:has(dialog[open]) .vistaBtn{display:none}
+.lista{padding-bottom:70px}
 .il-c{fill:var(--c1,#F6B400)}
 .il-cst{stroke:var(--c1,#F6B400);fill:none;stroke-linecap:round;stroke-linejoin:round}
 .il-cs{fill:#000;fill-opacity:.17}
@@ -471,7 +505,7 @@ a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top
 <div class="barraEsp" aria-hidden="true"></div>
 <div class="menu oculto" id="menu" role="menu">
   <button id="mOlvidar" role="menuitem">Olvidar la clave en este equipo</button>
-  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.52.0 · solo lectura · datos cifrados</div>
+  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.53.0 · solo lectura · datos cifrados</div>
 </div>
 <main>
   <div id="msg"></div>
@@ -500,7 +534,15 @@ a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top
     <p class="cuenta" id="cuantos"></p>
     <div class="consol oculto" id="consol"></div>
     <div class="lista" id="lista"></div>
+    <div class="mapaV" id="mapa" role="region" aria-label="Mapa de los equipos">
+      <div class="mTes" aria-hidden="true"></div><div class="mPins"></div>
+      <div class="mCuenta" id="mapaCuenta"></div>
+      <div class="mCtl"><button type="button" data-zoom="1" aria-label="Acercar">+</button><button type="button" data-zoom="-1" aria-label="Alejar">&minus;</button><button type="button" data-centrar aria-label="Ver todos los equipos" title="Ver todos los equipos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
+      <div class="mPop" hidden></div>
+      <a class="mAtr" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">&copy; OpenStreetMap</a>
+    </div>
   </section>
+  <button type="button" class="vistaBtn oculto" id="btnVista" aria-pressed="false"></button>
 </main>
 <dialog id="ficha"><div class="fh"><b id="fTit"></b><button class="ic" id="fCerrar" aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div><div class="fc" id="fCuerpo" tabindex="-1" autofocus></div></dialog>
 <dialog id="formato" aria-labelledby="vTit"><div class="fh"><b id="vTit"></b><button class="ic" id="vCerrar" aria-label="Cerrar el formato"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div><div class="fc" id="vCuerpo" tabindex="-1"></div></dialog>

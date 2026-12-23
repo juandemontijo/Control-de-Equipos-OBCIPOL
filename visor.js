@@ -258,7 +258,7 @@ function vueloCancelar() {
 setTimeout(() => { if (document.getElementById('arranque')) aterrizar('nada'); }, 9000);   // nunca se queda esperando
 // ------------------------------------------------------------------ pantallas
 function pedirClave(txt) {
-  $('vDatos').classList.add('oculto'); $('btnAct').classList.add('oculto'); $('btnMenu').classList.add('oculto');
+  $('vDatos').classList.add('oculto'); $('btnAct').classList.add('oculto'); $('btnMenu').classList.add('oculto'); $('btnVista').classList.add('oculto');
   $('vEntrada').classList.remove('oculto'); $('vEntrada').classList.remove('saliendo');
   if (document.getElementById('arranque')) aterrizar('clave');
   $('entradaTxt').textContent = txt || '';   // sin texto la primera vez; solo explica cuando la clave cambió o se olvidó
@@ -295,6 +295,7 @@ function mostrarDatos() {
   $('vEntrada').classList.add('oculto'); $('vDatos').classList.remove('oculto');
   $('btnAct').classList.remove('oculto'); $('btnMenu').classList.remove('oculto');
   pintarSub(); pintar();
+  $('btnVista').classList.remove('oculto');
   if (ARR.vuelo && !ARR.vuelo.fondo) $('vDatos').classList.add('entrando');
   if (ARR.vuelo || document.getElementById('arranque')) aterrizar('datos');
 }
@@ -621,6 +622,8 @@ function pintar() {
   const l = filtrados().sort((a, b) => (RANGO[a.semaforo] ?? 4) - (RANGO[b.semaforo] ?? 4) || String(a.placa).localeCompare(String(b.placa)));
   $('cuantos').textContent = l.length + (l.length === 1 ? ' equipo' : ' equipos');
   pintarConsol(l);
+  V.listaFiltrada = l;
+  if (vistaMapa()) mapaMarcar(l);
   const html = l.length ? l.map(e => {
     const ub = e.ubic ? esc(e.ubic.texto) + (horasDe(e.ubic) != null ? ' · ' + hace(horasDe(e.ubic)) : '') : '';
     const dt = textoDocs(e);
@@ -642,6 +645,172 @@ function pintar() {
   // (3.47.4) después de pintar, sin estorbar: las fotos grandes de lo que está en pantalla
   (window.requestIdleCallback || (f => setTimeout(f, 600)))(precargarVisibles);
 }
+/* (3.53.0) vista por mapa o por lista: mapa propio (sin bibliotecas) con los teselas de OpenStreetMap; agrupa los
+   equipos cercanos («9 equipos») y al tocar uno abre su ficha. Usa los mismos filtros y la búsqueda de la lista. */
+const MAPA = { z: 7, cx: 0, cy: 0, w: 0, h: 0, teselas: new Map(), puntos: [], sin: 0, listo: false, ajustado: false, raf: 0, esc: 1, ox: 0, oy: 0 };
+const TES = 256, ZMIN = 3, ZMAX = 17;
+const mx = (lon, z) => (lon + 180) / 360 * TES * 2 ** z;
+const my = (lat, z) => { const s = Math.sin(lat * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * TES * 2 ** z; };
+function vistaMapa() { return document.documentElement.classList.contains('vMapa'); }
+function ponerVista(mapa, sinGuardar) {
+  document.documentElement.classList.toggle('vMapa', !!mapa);
+  const b = $('btnVista');
+  b.innerHTML = mapa
+    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9.3h17M3.5 14.6h17M9.2 4v16"/></svg><span>Ver lista</span>'
+    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 6.5l5.5-2.5 7 2.5L21 4v13.5L15.5 20l-7-2.5L3 20z"/><path d="M8.5 4v13.5M15.5 6.5V20"/></svg><span>Ver mapa</span>';
+  b.setAttribute('aria-pressed', mapa ? 'true' : 'false');
+  if (!sinGuardar) try { localStorage.setItem('vistaVisor', mapa ? 'mapa' : 'lista'); } catch (e) { /* sin almacenamiento */ }
+  if (mapa) {
+    mapaIniciar(); mapaMarcar(V.listaFiltrada || []);
+    const m = $('mapa'); if ($('vDatos').classList.contains('oculto')) return;
+    const top = m.getBoundingClientRect().top + scrollY - (document.querySelector('header.top').getBoundingClientRect().bottom || 0) - 10;
+    if (Math.abs(scrollY - top) > 4) scrollTo({ top: Math.max(0, top), behavior: sinGuardar ? 'auto' : 'smooth' });
+    // la barra de arriba cambia de alto al bajar (sale el buscador): se corrige al terminar
+    setTimeout(() => { if (!vistaMapa()) return; const d = m.getBoundingClientRect().top - document.querySelector('header.top').getBoundingClientRect().bottom - 10; if (Math.abs(d) > 4) scrollBy({ top: d, behavior: 'smooth' }); }, 650);
+  }
+}
+function mapaIniciar() {
+  if (MAPA.listo) { mapaMedir(); return; }
+  MAPA.listo = true;
+  const m = $('mapa'), cap = m.querySelector('.mTes');
+  mapaMedir();
+  new ResizeObserver(() => { if (vistaMapa()) { mapaMedir(); if (!MAPA.ajustado) mapaAjustar(); mapaDibujar(); } }).observe(m);
+  const ptr = new Map(); let ini = null, mov = false, ultToque = 0;
+  const dist = () => { const [a, b] = [...ptr.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  const medio = () => { const l = [...ptr.values()]; return { x: l.reduce((s, p) => s + p.x, 0) / l.length, y: l.reduce((s, p) => s + p.y, 0) / l.length }; };
+  const rel = ev => { const r = m.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
+  m.addEventListener('pointerdown', ev => {
+    if (ev.target.closest('.mCtl,.mPop,.mAtr')) return;
+    ptr.set(ev.pointerId, rel(ev)); try { m.setPointerCapture(ev.pointerId); } catch (e) { /* */ }
+    const c = medio(); ini = { cx: MAPA.cx, cy: MAPA.cy, x: c.x, y: c.y, d: ptr.size > 1 ? dist() : 0 }; mov = false;
+    if (ptr.size > 1) MAPA.esc = 1;
+  });
+  m.addEventListener('pointermove', ev => {
+    if (!ptr.has(ev.pointerId) || !ini) return;
+    ptr.set(ev.pointerId, rel(ev));
+    const c = medio(), dx = c.x - ini.x, dy = c.y - ini.y;
+    if (!mov && Math.hypot(dx, dy) < 5 && ptr.size < 2) return;
+    mov = true; mapaPopCerrar();
+    MAPA.cx = ini.cx - dx; MAPA.cy = ini.cy - dy;
+    if (ptr.size > 1 && ini.d) { MAPA.esc = Math.max(.25, Math.min(4, dist() / ini.d)); MAPA.ox = c.x; MAPA.oy = c.y; }
+    mapaPedir();
+  });
+  const fin = ev => {
+    if (!ptr.has(ev.pointerId)) return;
+    const p = ptr.get(ev.pointerId); ptr.delete(ev.pointerId);
+    if (MAPA.esc !== 1 && ptr.size < 2) {
+      const dz = Math.round(Math.log2(MAPA.esc)); const o = { x: MAPA.ox, y: MAPA.oy }; MAPA.esc = 1;
+      if (dz) mapaZoom(dz, o); else mapaPedir();
+    }
+    if (ptr.size) { const c = medio(); ini = { cx: MAPA.cx, cy: MAPA.cy, x: c.x, y: c.y, d: 0 }; return; }
+    ini = null;
+    if (!mov && ev.type === 'pointerup' && ev.pointerType !== 'mouse') {
+      const t = Date.now(); if (t - ultToque < 320 && !ev.target.closest('.mPin')) { mapaZoom(1, p); ultToque = 0; } else ultToque = t;
+    }
+    if (mov) { m.dataset.mov = '1'; setTimeout(() => delete m.dataset.mov, 30); }
+  };
+  m.addEventListener('pointerup', fin); m.addEventListener('pointercancel', fin);
+  m.addEventListener('dblclick', ev => { if (!ev.target.closest('.mPin,.mCtl,.mPop')) { ev.preventDefault(); mapaZoom(1, rel(ev)); } });
+  let rueda = 0, ruedaT = 0;
+  m.addEventListener('wheel', ev => {
+    ev.preventDefault(); rueda += ev.deltaY;
+    if (Math.abs(rueda) > 60 && Date.now() - ruedaT > 220) { ruedaT = Date.now(); mapaZoom(rueda < 0 ? 1 : -1, rel(ev)); rueda = 0; }
+  }, { passive: false });
+  m.addEventListener('click', ev => {
+    if (m.dataset.mov) return;
+    const z = ev.target.closest('[data-zoom]'); if (z) { mapaZoom(+z.dataset.zoom); return; }
+    if (ev.target.closest('[data-centrar]')) { MAPA.ajustado = false; mapaAjustar(); mapaDibujar(); return; }
+    const pop = ev.target.closest('.mPop [data-id]'); if (pop) { mapaPopCerrar(); abrirFicha(pop.dataset.id); return; }
+    const pin = ev.target.closest('.mPin'); if (pin) { mapaPin(pin); return; }
+    if (!ev.target.closest('.mPop')) mapaPopCerrar();
+  });
+  cap.addEventListener('load', ev => { if (ev.target.tagName === 'IMG') ev.target.classList.add('ok'); }, true);
+}
+function mapaMedir() { const m = $('mapa'); MAPA.w = m.clientWidth; MAPA.h = m.clientHeight; }
+function mapaPedir() { if (!MAPA.raf) MAPA.raf = requestAnimationFrame(() => { MAPA.raf = 0; mapaDibujar(); }); }
+function mapaZoom(dz, o) {
+  const z = Math.max(ZMIN, Math.min(ZMAX, MAPA.z + dz)); if (z === MAPA.z) return;
+  o = o || { x: MAPA.w / 2, y: MAPA.h / 2 };
+  const f = 2 ** (z - MAPA.z), wx = MAPA.cx + o.x - MAPA.w / 2, wy = MAPA.cy + o.y - MAPA.h / 2;
+  MAPA.cx = wx * f - (o.x - MAPA.w / 2); MAPA.cy = wy * f - (o.y - MAPA.h / 2); MAPA.z = z;
+  mapaPopCerrar(); mapaDibujar();
+}
+function mapaAjustar() {
+  const p = MAPA.puntos;
+  if (!MAPA.w) return;
+  MAPA.ajustado = true;
+  if (!p.length) { MAPA.z = 7; MAPA.cx = mx(-73.85, 7); MAPA.cy = my(7.06, 7); return; }
+  let z = 13;
+  for (; z > ZMIN; z--) {
+    const xs = p.map(q => mx(q.lon, z)), ys = p.map(q => my(q.lat, z));
+    if (Math.max(...xs) - Math.min(...xs) <= MAPA.w - 90 && Math.max(...ys) - Math.min(...ys) <= MAPA.h - 150) break;
+  }
+  const xs = p.map(q => mx(q.lon, z)), ys = p.map(q => my(q.lat, z));
+  MAPA.z = z; MAPA.cx = (Math.max(...xs) + Math.min(...xs)) / 2; MAPA.cy = (Math.max(...ys) + Math.min(...ys)) / 2 + 12;
+  MAPA.ajustado = true;
+}
+function mapaMarcar(l) {
+  if (!MAPA.listo) return;
+  mapaMedir();
+  const p = [], ids = new Set();
+  let sin = 0;
+  l.forEach(e => { const u = e.ubic; if (u && u.lat != null && u.lon != null && isFinite(u.lat) && isFinite(u.lon) && (u.lat || u.lon)) { p.push({ id: e.id, placa: e.placa, sem: e.semaforo, lat: +u.lat, lon: +u.lon, tipo: e.tipo || '', h: horasDe(u) }); ids.add(e.id); } else sin++; });
+  const antes = MAPA.puntos.map(q => q.id).join();
+  MAPA.puntos = p; MAPA.sin = sin;
+  if (!MAPA.ajustado || antes !== p.map(q => q.id).join()) mapaAjustar();
+  $('mapaCuenta').innerHTML = '<b>' + p.length + (p.length === 1 ? ' equipo' : ' equipos') + '</b>' + (sin ? '<span> · ' + sin + ' sin ubicación GPS</span>' : '');
+  mapaPopCerrar(); mapaDibujar();
+}
+function mapaDibujar() {
+  if (!MAPA.listo || !vistaMapa() || !MAPA.w) return;
+  const m = $('mapa'), cap = m.querySelector('.mTes'), z = MAPA.z, n = 2 ** z, W = MAPA.w, H = MAPA.h;
+  const x0 = MAPA.cx - W / 2, y0 = MAPA.cy - H / 2;
+  // con el pellizco en curso, las teselas se escalan alrededor de los dedos hasta que se suelta
+  cap.style.transform = MAPA.esc !== 1 ? 'translate(' + MAPA.ox + 'px,' + MAPA.oy + 'px) scale(' + MAPA.esc + ') translate(' + (-MAPA.ox) + 'px,' + (-MAPA.oy) + 'px)' : '';
+  const vivas = new Set();
+  const tx0 = Math.floor(x0 / TES), tx1 = Math.floor((x0 + W) / TES), ty0 = Math.max(0, Math.floor(y0 / TES)), ty1 = Math.min(n - 1, Math.floor((y0 + H) / TES));
+  for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+    const k = z + '/' + tx + '/' + ty; vivas.add(k);
+    let img = MAPA.teselas.get(k);
+    if (!img) {
+      img = document.createElement('img'); img.alt = ''; img.draggable = false; img.decoding = 'async';
+      img.src = 'https://tile.openstreetmap.org/' + z + '/' + (((tx % n) + n) % n) + '/' + ty + '.png';
+      MAPA.teselas.set(k, img); cap.appendChild(img);
+    }
+    img.style.transform = 'translate3d(' + Math.round(tx * TES - x0) + 'px,' + Math.round(ty * TES - y0) + 'px,0)';
+  }
+  MAPA.teselas.forEach((img, k) => { if (!vivas.has(k)) { img.remove(); MAPA.teselas.delete(k); } });
+  // equipos: los que quedan a menos de 46 px se agrupan
+  const pts = MAPA.puntos.map(q => ({ q, x: mx(q.lon, z) - x0, y: my(q.lat, z) - y0 })), grupos = [];
+  pts.forEach(p => { const g = grupos.find(g => Math.hypot(g.x - p.x, g.y - p.y) < 46); if (g) { g.l.push(p); g.x = g.l.reduce((s, a) => s + a.x, 0) / g.l.length; g.y = g.l.reduce((s, a) => s + a.y, 0) / g.l.length; } else grupos.push({ x: p.x, y: p.y, l: [p] }); });
+  const pinH = grupos.map(g => {
+    const vis = g.x > -80 && g.x < W + 80 && g.y > -40 && g.y < H + 60; if (!vis) return '';
+    const st = 'transform:translate3d(' + Math.round(g.x) + 'px,' + Math.round(g.y) + 'px,0)';
+    if (g.l.length === 1) { const q = g.l[0].q; return '<button type="button" class="mPin" data-id="' + esc(q.id) + '" style="' + st + '" aria-label="' + esc(q.placa + (q.tipo ? ', ' + q.tipo : '')) + '"><span><i class="pt ' + esc(q.sem) + '"></i>' + esc(q.placa) + '</span></button>'; }
+    return '<button type="button" class="mPin grupo" data-ids="' + esc(g.l.map(p => p.q.id).join(',')) + '" style="' + st + '"><span>' + g.l.length + ' equipos</span></button>';
+  }).join('');
+  const capa = m.querySelector('.mPins');
+  if (capa.dataset.h !== pinH) { capa.innerHTML = pinH; capa.dataset.h = pinH; }
+  capa.style.transform = cap.style.transform;
+}
+function mapaPin(pin) {
+  if (pin.dataset.id) { abrirFicha(pin.dataset.id); return; }
+  const ids = pin.dataset.ids.split(','), l = MAPA.puntos.filter(q => ids.includes(q.id));
+  const z = MAPA.z, xs = l.map(q => mx(q.lon, z)), ys = l.map(q => my(q.lat, z));
+  const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  if (span > 2 && MAPA.z < ZMAX) {   // separados: se acerca hasta verlos
+    let dz = 1; while (MAPA.z + dz < ZMAX && span * 2 ** dz < Math.min(MAPA.w, MAPA.h) * .45) dz++;
+    MAPA.cx = (Math.max(...xs) + Math.min(...xs)) / 2; MAPA.cy = (Math.max(...ys) + Math.min(...ys)) / 2;
+    mapaZoom(dz); return;
+  }
+  // en el mismo sitio (por ejemplo, la base): lista para escoger
+  const sem = { rojo: 0, amarillo: 1, gris: 2, verde: 3 };
+  l.sort((a, b) => (sem[a.sem] ?? 4) - (sem[b.sem] ?? 4) || String(a.placa).localeCompare(String(b.placa)));
+  const pop = $('mapa').querySelector('.mPop');
+  pop.innerHTML = '<b>' + l.length + ' equipos en el mismo sitio</b>' + l.map(q => '<button type="button" data-id="' + esc(q.id) + '"><i class="pt ' + esc(q.sem) + '"></i><span>' + esc(q.placa) + '</span><small>' + esc(q.tipo) + '</small></button>').join('');
+  pop.hidden = false;
+}
+function mapaPopCerrar() { const p = $('mapa') && $('mapa').querySelector('.mPop'); if (p && !p.hidden) p.hidden = true; }
 /* uso diario (3.44.0): horas trabajadas (pesada) o km recorridos (transporte) por día, según el GPS */
 const fmtD = n => n == null ? '—' : Number(n).toLocaleString('es-CO', { maximumFractionDigits: 1 });
 const hoyCO = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
@@ -1095,6 +1264,8 @@ function enlazar() {
   document.addEventListener('click', ev => { if (!$('menu').contains(ev.target)) $('menu').classList.add('oculto'); });
   $('mOlvidar').onclick = () => { $('menu').classList.add('oculto'); olvidarClave(); };
   $('q').addEventListener('input', pintar);
+  $('btnVista').onclick = () => ponerVista(!vistaMapa());
+  { let v = ''; try { v = localStorage.getItem('vistaVisor') || ''; } catch (e) { /* */ } ponerVista(v === 'mapa', true); }
   $('fCat').onchange = pintar; $('fSit').onchange = pintar; $('fOper').onchange = pintar;
   $('consol').onclick = ev => { const tr = ev.target.closest('tr[data-id]'); if (tr) { const b = document.querySelector('#lista .eq[data-id="' + CSS.escape(tr.dataset.id) + '"]'); if (b) b.click(); } };
   $('fTipo').onchange = () => { V.tipo = $('fTipo').value; pintar(); };
