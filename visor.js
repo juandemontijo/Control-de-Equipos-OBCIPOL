@@ -651,17 +651,42 @@ const MAPA = { z: 7, cx: 0, cy: 0, w: 0, h: 0, teselas: new Map(), puntos: [], s
 const TES = 256, ZMIN = 3, ZMAX = 17;
 // (3.53.1) proveedores de las imágenes del mapa, en orden: si uno no responde se pasa al siguiente. La página no manda
 // «Referer» (meta referrer), y OpenStreetMap lo exige: por eso cada imagen del mapa lo pide con su propia política.
+// (3.55.1) Google Maps (Map Tiles API) cuando el programa tiene la clave de Google; si no, Esri y por último
+// OpenStreetMap. CARTO se quitó: ahora exige una clave y en vez de fallar entrega imágenes con una marca de agua.
 const R2 = (window.devicePixelRatio || 1) > 1.3 ? '@2x' : '';
 const PROV = [
-  { id: 'carto', url: (z, x, y) => 'https://' + 'abcd'[(x + y) & 3] + '.basemaps.cartocdn.com/rastertiles/voyager/' + z + '/' + x + '/' + y + R2 + '.png', atr: '© OpenStreetMap · © CARTO', gris: false },
+  { id: 'google', url: (z, x, y) => MAPA.gses ? 'https://tile.googleapis.com/v1/2dtiles/' + z + '/' + x + '/' + y + '?session=' + encodeURIComponent(MAPA.gses) + '&key=' + encodeURIComponent(CFG.google) : '', atr: 'Google · Datos del mapa © Google', gris: false },
   { id: 'esri', url: (z, x, y) => 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/' + z + '/' + y + '/' + x, atr: '© Esri · OpenStreetMap', gris: false },
   { id: 'osm', url: (z, x, y) => 'https://tile.openstreetmap.org/' + z + '/' + x + '/' + y + '.png', atr: '© OpenStreetMap', gris: false }
 ];
-MAPA.prov = 0; MAPA.fallas = 0; MAPA.oks = 0;
+MAPA.prov = CFG.google ? 0 : 1; MAPA.fallas = 0; MAPA.oks = 0; MAPA.gses = '';
 function mapaFallaTesela() {
   if (MAPA.oks > 2 || ++MAPA.fallas < 4 || MAPA.prov >= PROV.length - 1) return;
   MAPA.prov++; MAPA.fallas = 0;
   MAPA.teselas.forEach(img => img.remove()); MAPA.teselas.clear(); mapaProv(); mapaDibujar();
+}
+// sesión de Google Maps: se pide una vez y se guarda hasta que vence (unas dos semanas)
+async function mapaSesionGoogle() {
+  if (!CFG.google || MAPA.gses || MAPA.gpidiendo) return;
+  try {
+    const g = JSON.parse(localStorage.getItem('gSesion') || 'null');
+    if (g && g.k === CFG.google.slice(-6) && g.v > Date.now() / 1000 + 3600) { MAPA.gses = g.s; mapaDibujar(); return; }
+  } catch (e) { /* sin almacenamiento */ }
+  MAPA.gpidiendo = true;
+  try {
+    const r = await fetch('https://tile.googleapis.com/v1/createSession?key=' + encodeURIComponent(CFG.google), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, referrerPolicy: 'strict-origin-when-cross-origin',
+      body: JSON.stringify({ mapType: 'roadmap', language: 'es-419', region: 'CO', scale: 'scaleFactor2x', highDpi: true })
+    });
+    const j = await r.json();
+    if (!r.ok || !j.session) throw new Error((j.error && j.error.message) || ('HTTP ' + r.status));
+    MAPA.gses = j.session;
+    try { localStorage.setItem('gSesion', JSON.stringify({ s: j.session, v: +j.expiry || 0, k: CFG.google.slice(-6) })); } catch (e) { /* */ }
+  } catch (e) {
+    console.warn('Google Maps no respondió (' + e.message + '): se usa otro mapa');
+    if (MAPA.prov === 0) { MAPA.prov = 1; mapaProv(); }
+  } finally { MAPA.gpidiendo = false; }
+  mapaDibujar();
 }
 function mapaProv() { const p = PROV[MAPA.prov], m = $('mapa'); m.classList.toggle('gris', p.gris); m.querySelector('.mAtr').textContent = p.atr; m.dataset.prov = p.id; }
 const mx = (lon, z) => (lon + 180) / 360 * TES * 2 ** z;
@@ -741,7 +766,7 @@ function mapaIniciar() {
     if (!ev.target.closest('.mPop')) mapaPopCerrar();
   });
   cap.addEventListener('load', ev => { if (ev.target.tagName === 'IMG') { ev.target.classList.add('ok'); MAPA.oks++; } }, true);
-  mapaProv();
+  mapaProv(); mapaSesionGoogle();
 }
 function mapaMedir() { const m = $('mapa'); MAPA.w = m.clientWidth; MAPA.h = m.clientHeight; }
 function mapaPedir() { if (!MAPA.raf) MAPA.raf = requestAnimationFrame(() => { MAPA.raf = 0; mapaDibujar(); }); }
@@ -789,6 +814,7 @@ function mapaDibujar() {
   for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
     const k = z + '/' + tx + '/' + ty; vivas.add(k);
     let img = MAPA.teselas.get(k);
+    if (!img && !PROV[MAPA.prov].url(z, 0, 0)) { vivas.delete(k); continue; }   // Google: todavía sin sesión
     if (!img) {
       img = document.createElement('img'); img.alt = ''; img.draggable = false; img.decoding = 'async';
       img.referrerPolicy = 'strict-origin-when-cross-origin';
@@ -1300,13 +1326,8 @@ function enlazar() {
   $('mOlvidar').onclick = () => { $('menu').classList.add('oculto'); olvidarClave(); };
   $('q').addEventListener('input', pintar);
   $('btnVista').onclick = () => ponerVista(!vistaMapa());
-  // (3.54.0) modo oscuro / claro
-  const pintarTema = () => { const o = document.documentElement.classList.contains('oscuro');
-    $('btnTema').setAttribute('aria-label', o ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
-    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = o ? '#8f2410' : '#d83c1c'; };
-  $('btnTema').onclick = () => { const o = document.documentElement.classList.toggle('oscuro');
-    try { localStorage.setItem('temaVisor', o ? 'oscuro' : 'claro'); } catch (e) { /* sin almacenamiento */ } pintarTema(); };
-  pintarTema();
+  // (3.55.1) se quitó el modo oscuro: se olvida la elección guardada
+  try { localStorage.removeItem('temaVisor'); } catch (e) { /* sin almacenamiento */ }
   { let v = ''; try { v = localStorage.getItem('vistaVisor') || ''; } catch (e) { /* */ } ponerVista(v === 'mapa', true); }
   $('fCat').onchange = pintar; $('fSit').onchange = pintar; $('fOper').onchange = pintar;
   $('consol').onclick = ev => { const tr = ev.target.closest('tr[data-id]'); if (tr) { const b = document.querySelector('#lista .eq[data-id="' + CSS.escape(tr.dataset.id) + '"]'); if (b) b.click(); } };
