@@ -398,7 +398,11 @@ a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top
 .logoMovil{display:block;text-align:center;margin:10px 0 18px;transform-origin:50% 60%;will-change:transform,opacity;backface-visibility:hidden}
 .logoMovil{will-change:transform,opacity}
 /* (3.49.8) el lema aparece solo al final, cuando el logo ya llegó a su lugar */
-.logoMovil img.lema{transition:opacity .5s ease}.logoMovil img.lema.sinLema,#arranque~main .logoMovil img.lema{opacity:0;transition:none}.logoMovil .aroLogo{position:relative;display:block;width:min(78%,360px);margin:0 auto}
+/* (3.51.7) el lema aparece como una prensa: baja, golpea su sitio con un leve aplastamiento y queda marcado */
+.logoMovil img.lema{transform-origin:50% 100%;animation:lemaPrensa .7s both}
+.logoMovil img.lema.sinLema,#arranque~main .logoMovil img.lema{opacity:0;animation:none}
+@keyframes lemaPrensa{0%{opacity:0;transform:translateY(-16px) scale(1.08);animation-timing-function:cubic-bezier(.6,0,.9,.4)}45%{opacity:1;transform:translateY(0) scale(1.04,.86)}62%{transform:translateY(0) scale(.99,1.03)}100%{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.logoMovil img.lema{animation:none}}.logoMovil .aroLogo{position:relative;display:block;width:min(78%,360px);margin:0 auto}
 .logoMovil img.lema{width:min(78%,360px);margin:18px auto 0}
 .logoMovil img{position:relative;z-index:1;width:100%;height:auto;display:block}
 /* (3.51.6) sin aro fijo: el logo queda limpio y lo acompaña el halo que gira */
@@ -467,7 +471,7 @@ a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top
 <div class="barraEsp" aria-hidden="true"></div>
 <div class="menu oculto" id="menu" role="menu">
   <button id="mOlvidar" role="menuitem">Olvidar la clave en este equipo</button>
-  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.51.6 · solo lectura · datos cifrados</div>
+  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.51.7 · solo lectura · datos cifrados</div>
 </div>
 <main>
   <div id="msg"></div>
