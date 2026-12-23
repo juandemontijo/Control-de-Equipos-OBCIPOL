@@ -109,8 +109,10 @@ function mensaje(html, clase) { $('msg').innerHTML = html ? '<div class="aviso '
 async function cargar(manual) {
   if (V.cargando) return;
   V.cargando = true; $('btnAct').classList.add('girando');
-  const barraT = document.querySelector('header.top'), lineaDesde = Date.now();
-  if (manual && barraT) barraT.classList.add('cargando');   // (3.51.4) luz en la barra al tocar «Actualizar»
+  // (3.51.4) luz de carga al tocar «Actualizar»; (3.51.5) debajo del logo si se ve, si no en la barra
+  const lgT = document.querySelector('.logoMovil'), lineaDesde = Date.now();
+  const barraT = lgT && lgT.offsetParent && !lgT.classList.contains('fuera') ? lgT : document.querySelector('header.top');
+  if (manual && barraT) barraT.classList.add('cargando');
   try {
     const sobre = await bajar('visor_flota.cifrado', !!manual);
     if (!V.llave || V.sal !== sobre.sal) { V.pendiente = sobre; return pedirClave(V.llave ? 'La clave del visor cambió. Escriba la clave nueva.' : ''); }
@@ -247,7 +249,6 @@ function vueloDesdeClave() {
   // (3.49.8) el lema de la tarjeta se desvanece con ella; el del visor aparece cuando el logo llega
   $('vEntrada').classList.add('saliendo');
   const lema = document.querySelector('.logoMovil img.lema'); if (lema) lema.classList.add('sinLema');
-  requestAnimationFrame(() => el.classList.add('aro'));
   ARR.vuelo = { el, ov, min: performance.now() + 300, fondo: false, img };
 }
 function vueloCancelar() {
