@@ -6,7 +6,7 @@
 // (3.55.3) la página y visor.js deben ser de la misma versión: si el teléfono o el navegador guardó uno viejo (la copia
 // para abrir sin señal), se borra esa copia y se recarga una sola vez. Con versiones mezcladas faltaban el filtro de
 // ubicación y el clic en los grupos del mapa.
-const VERSION_JS = '3.56.0';
+const VERSION_JS = '3.56.1';
 (function () {
   const vi = document.documentElement.dataset.v;
   if (!vi || vi.indexOf('__') >= 0 || VERSION_JS.indexOf('__') >= 0 || vi === VERSION_JS) return;
@@ -735,6 +735,7 @@ const my = (lat, z) => { const s = Math.sin(lat * Math.PI / 180); return (0.5 - 
 function vistaMapa() { return document.documentElement.classList.contains('vMapa'); }
 function ponerVista(mapa, sinGuardar) {
   document.documentElement.classList.toggle('vMapa', !!mapa);
+  if (!mapa) quitarFoco();
   const b = $('btnVista');
   b.innerHTML = mapa
     ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9.3h17M3.5 14.6h17M9.2 4v16"/></svg><span>Ver lista</span>'
@@ -804,10 +805,10 @@ function mapaIniciar() {
     if (m.dataset.mov) return;
     const z = ev.target.closest('[data-zoom]'); if (z) { mapaZoom(+z.dataset.zoom); return; }
     if (ev.target.closest('[data-centrar]')) { MAPA.ajustado = false; mapaAjustar(); mapaDibujar(); return; }
-    if (ev.target.closest('.mpX')) { mapaPopCerrar(); return; }
+    if (ev.target.closest('.mpX')) { mapaPopCerrar(); quitarFoco(); return; }
     const pop = ev.target.closest('.mPop [data-id]'); if (pop) { abrirFicha(pop.dataset.id); return; }
     const pin = ev.target.closest('.mPin'); if (pin) { mapaPin(pin); return; }
-    if (!ev.target.closest('.mPop')) mapaPopCerrar();
+    if (!ev.target.closest('.mPop')) { mapaPopCerrar(); quitarFoco(); }
   });
   cap.addEventListener('load', ev => { if (ev.target.tagName === 'IMG') { ev.target.classList.add('ok'); MAPA.oks++; } }, true);
   mapaProv(); mapaSesionGoogle();
@@ -840,6 +841,7 @@ function mapaMarcar(l) {
   mapaMedir();
   const p = [], ids = new Set();
   let sin = 0;
+  if (MAPA.foco && !l.some(e => e.id === MAPA.foco)) { const f = (V.datos.equipos || []).find(e => e.id === MAPA.foco); if (f) l = l.concat([f]); }
   l.forEach(e => { const u = e.ubic; if (u && u.lat != null && u.lon != null && isFinite(u.lat) && isFinite(u.lon) && (u.lat || u.lon)) { p.push({ id: e.id, placa: e.placa, sem: e.semaforo, lat: +u.lat, lon: +u.lon, tipo: e.tipo || '', h: horasDe(u) }); ids.add(e.id); } else sin++; });
   const antes = MAPA.puntos.map(q => q.id).join();
   MAPA.puntos = p; MAPA.sin = sin;
@@ -871,7 +873,9 @@ function mapaDibujar() {
   MAPA.teselas.forEach((img, k) => { if (!vivas.has(k)) { img.remove(); MAPA.teselas.delete(k); } });
   // (3.53.1) equipos: se agrupan los que taparían su etiqueta con la de otro (se mide el ancho de cada etiqueta), y se
   // repite hasta que ninguna etiqueta se monte sobre otra; así, con muchos equipos en un mismo sitio, sale una sola marca
-  const pts = MAPA.puntos.map(q => ({ q, x: mx(q.lon, z) - x0, y: my(q.lat, z) - y0 }));
+  const todos = MAPA.puntos.map(q => ({ q, x: mx(q.lon, z) - x0, y: my(q.lat, z) - y0 }));
+  const foco = todos.find(p => p.q.id === MAPA.foco);   // (3.56.1) el equipo de «Ver en el mapa»: aparte y encima
+  const pts = todos.filter(p => p !== foco);
   const ancho = g => g.l.length > 1 ? 34 + 9 * String(g.l.length).length + 60 : 40 + 8.6 * String(g.l[0].q.placa).length;
   let grupos = pts.map(p => ({ x: p.x, y: p.y, l: [p] }));
   for (let cambio = true, vueltas = 0; cambio && vueltas <= pts.length; vueltas++) {
@@ -890,7 +894,7 @@ function mapaDibujar() {
     const st = 'transform:translate3d(' + Math.round(g.x) + 'px,' + Math.round(g.y) + 'px,0)';
     if (g.l.length === 1) { const q = g.l[0].q; return '<button type="button" class="mPin" data-id="' + esc(q.id) + '" style="' + st + '" aria-label="' + esc(q.placa + (q.tipo ? ', ' + q.tipo : '')) + '"><span><i class="pt ' + esc(q.sem) + '"></i>' + esc(q.placa) + '</span></button>'; }
     return '<button type="button" class="mPin grupo" data-ids="' + esc(g.l.map(p => p.q.id).join(',')) + '" style="' + st + '"><span>' + g.l.length + ' equipos</span></button>';
-  }).join('');
+  }).join('') + (foco ? '<button type="button" class="mPin foco" data-id="' + esc(foco.q.id) + '" style="transform:translate3d(' + Math.round(foco.x) + 'px,' + Math.round(foco.y) + 'px,0)" aria-label="' + esc(foco.q.placa) + '"><b class="onda"></b><span><i class="pt ' + esc(foco.q.sem) + '"></i>' + esc(foco.q.placa) + '</span></button>' : '');
   const capa = m.querySelector('.mPins');
   if (capa.dataset.h !== pinH) { capa.innerHTML = pinH; capa.dataset.h = pinH; }
   capa.style.transform = cap.style.transform;
@@ -915,6 +919,23 @@ function mapaPin(pin) {
   pop.innerHTML = '<b>' + l.length + ' equipos en este sitio<span class="mpRes">' + ['rojo', 'amarillo', 'verde', 'gris'].filter(k => cu(k)).map(k => '<i class="pt ' + k + '"></i>' + cu(k)).join(' ') + '</span><button type="button" class="mpX" aria-label="Cerrar">×</button></b><div class="mpL">' + l.map(q => '<button type="button" data-id="' + esc(q.id) + '"><i class="pt ' + esc(q.sem) + '"></i><span>' + esc(q.placa) + '</span><small>' + esc(q.tipo) + '</small></button>').join('') + '</div>';
   pop.hidden = false; pop.querySelector('.mpL').scrollTop = 0;
 }
+function verEnMapa(id) {
+  const e = (V.datos.equipos || []).find(x => x.id === id), u = e && e.ubic;
+  if (!u || u.lat == null || u.lon == null) return;
+  cerrarVentana($('ficha'), () => {
+    MAPA.foco = id;
+    ponerVista(true);
+    mapaMedir();
+    MAPA.z = 16; MAPA.cx = mx(+u.lon, 16); MAPA.cy = my(+u.lat, 16) + 20; MAPA.ajustado = true;
+    mapaMarcar(V.listaFiltrada || []);
+    MAPA.z = 16; MAPA.cx = mx(+u.lon, 16); MAPA.cy = my(+u.lat, 16) + 20; mapaDibujar();
+    const pop = $('mapa').querySelector('.mPop');
+    pop.innerHTML = '<b><i class="pt ' + esc(e.semaforo) + '"></i>' + esc(e.placa) + '<span class="mpRes">' + esc(e.tipo || '') + '</span><button type="button" class="mpX" aria-label="Cerrar">×</button></b>' +
+      '<div class="mpL"><p class="mpU">' + esc(u.texto || '') + (u.fecha ? ' · ' + esc(String(u.fecha).slice(0, 16).replace('T', ' ')) : '') + '</p><button type="button" data-id="' + esc(e.id) + '"><span>Ver la ficha del equipo</span></button></div>';
+    pop.hidden = false;
+  });
+}
+function quitarFoco() { if (MAPA.foco) { MAPA.foco = ''; if (MAPA.listo) mapaDibujar(); } }
 function mapaPopCerrar() { const p = $('mapa') && $('mapa').querySelector('.mPop'); if (p && !p.hidden) p.hidden = true; }
 /* uso diario (3.44.0): horas trabajadas (pesada) o km recorridos (transporte) por día, según el GPS */
 const fmtD = n => n == null ? '—' : Number(n).toLocaleString('es-CO', { maximumFractionDigits: 1 });
@@ -1295,7 +1316,8 @@ function abrirFicha(id) {
       fila('Odómetro GPS', ub.odometro != null && !(e.lecturaGps && e.unidad === 'km') ? esc(fmtN(ub.odometro) + ' km') : '') +
       fila('Horómetro GPS', ub.horometro != null && !(e.lecturaGps && e.unidad === 'h') ? esc(fmtN(ub.horometro) + ' h') : '') +
       fila('Último evento', esc(ub.evento)) + '</table>';
-    if (ub.lat != null && ub.lon != null) h += '<a class="mapa" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(ub.lat + ',' + ub.lon) + '">Ver en el mapa</a>';
+    // (3.56.1) «Ver en el mapa» abre el mapa del propio visor, centrado en el equipo (ya no lleva a Google Maps)
+    if (ub.lat != null && ub.lon != null) h += '<button type="button" class="mapa" data-vermapa="' + esc(e.id) + '">Ver en el mapa</button>';
   }
   if (e.notas) h += '<div class="sec">Notas</div><div style="white-space:pre-wrap">' + esc(e.notas) + '</div>';
   $('fCuerpo').innerHTML = h;
@@ -1347,6 +1369,7 @@ function enlazar() {
     if (doc) { cargarPdfJs(); docBlob(doc, 'x.pdf').catch(() => {}); }
   });
   $('fCuerpo').addEventListener('click', ev => {
+    const vm = ev.target.closest('[data-vermapa]'); if (vm) { verEnMapa(vm.dataset.vermapa); return; }
     const ce = ev.target.closest('[data-cert]');
     if (ce) {
       const e = V.datos.equipos.find(x => x.id === FICHA_ID); if (!e) return;

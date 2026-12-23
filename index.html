@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es" data-v="3.56.0">
+<html lang="es" data-v="3.56.1">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -367,7 +367,7 @@ table.dt{width:100%;border-collapse:collapse;font-size:14px}
 .uso-nota{font-size:12px;color:var(--gris2);margin-top:6px;line-height:1.35}
 table.dt td{padding:6px 0;border-bottom:1px solid #f0f1f4;vertical-align:top}
 table.dt td:first-child{color:var(--gris);width:44%;padding-right:10px}
-a.mapa{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:14px;color:#fff;background:linear-gradient(135deg,#ea4a22,#c9290a);border-radius:999px;padding:14px 18px;text-decoration:none;font-weight:700;font-size:16px;box-shadow:0 8px 20px rgba(200,40,10,.25)}
+a.mapa,button.mapa{width:100%;border:0;cursor:pointer;font-family:inherit;display:flex;align-items:center;justify-content:center;gap:6px;margin-top:14px;color:#fff;background:linear-gradient(135deg,#ea4a22,#c9290a);border-radius:999px;padding:14px 18px;text-decoration:none;font-weight:700;font-size:16px;box-shadow:0 8px 20px rgba(200,40,10,.25)}
 /* inicio de sesión */
 .entrada{max-width:420px;margin:7vh auto 0;background:#fff;border:1px solid rgba(255,255,255,.75);border-radius:30px;padding:30px 26px 26px;text-align:center;box-shadow:0 18px 50px rgba(120,30,10,.12)}
 .entrada img{width:110px;height:110px}
@@ -486,6 +486,10 @@ html.vMapa #vDatos{padding-bottom:60vh}
 .vistaBtn.oculto{display:none}
 body:has(dialog[open]) .vistaBtn{display:none}
 .lista{padding-bottom:70px}
+.mPin.foco{z-index:2}.mPin.foco>span{box-shadow:0 0 0 3px #e0300a,0 4px 14px rgba(0,0,0,.3)}
+.mPin.foco .onda{position:absolute;left:-22px;top:-22px;width:44px;height:44px;border-radius:50%;border:3px solid #e0300a;transform:scale(.2);opacity:0;animation:focoOnda 1.8s ease-out infinite}
+@keyframes focoOnda{0%{transform:scale(.2);opacity:.9}100%{transform:scale(1.6);opacity:0}}
+.mpU{margin:2px 4px 8px;color:var(--gris);font-size:13.5px}
 .il-c{fill:var(--c1,#F6B400)}
 .il-cst{stroke:var(--c1,#F6B400);fill:none;stroke-linecap:round;stroke-linejoin:round}
 .il-cs{fill:#000;fill-opacity:.17}
@@ -516,7 +520,7 @@ body:has(dialog[open]) .vistaBtn{display:none}
 <div class="barraEsp" aria-hidden="true"></div>
 <div class="menu oculto" id="menu" role="menu">
   <button id="mOlvidar" role="menuitem">Olvidar la clave en este equipo</button>
-  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.56.0 · solo lectura · datos cifrados</div>
+  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.56.1 · solo lectura · datos cifrados</div>
 </div>
 <main>
   <div id="msg"></div>
