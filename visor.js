@@ -3,6 +3,17 @@
 // visor_fotos.cifrado) y los descifra en este equipo con la clave del visor (PBKDF2-SHA256 y AES-256-GCM, WebCrypto).
 // La clave no se guarda: se guarda la llave que sale de ella, como llave no exportable del navegador. No escribe nada.
 'use strict';
+// (3.55.3) la página y visor.js deben ser de la misma versión: si el teléfono o el navegador guardó uno viejo (la copia
+// para abrir sin señal), se borra esa copia y se recarga una sola vez. Con versiones mezcladas faltaban el filtro de
+// ubicación y el clic en los grupos del mapa.
+const VERSION_JS = '3.55.3';
+(function () {
+  const vi = document.documentElement.dataset.v;
+  if (!vi || vi.indexOf('__') >= 0 || VERSION_JS.indexOf('__') >= 0 || vi === VERSION_JS) return;
+  try { if (sessionStorage.getItem('recargaVersion') === vi + '|' + VERSION_JS) return; sessionStorage.setItem('recargaVersion', vi + '|' + VERSION_JS); } catch (e) { return; }
+  const ir = () => location.reload();
+  try { caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('visor-pagina-')).map(k => caches.delete(k)))).then(ir, ir); } catch (e) { ir(); }
+})();
 const CFG = Object.assign({ repo: '', rama: 'datos-visor', datos: '', api: 'https://api.github.com' }, window.VISOR_CFG || {});
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
