@@ -6,7 +6,7 @@
 // (3.55.3) la página y visor.js deben ser de la misma versión: si el teléfono o el navegador guardó uno viejo (la copia
 // para abrir sin señal), se borra esa copia y se recarga una sola vez. Con versiones mezcladas faltaban el filtro de
 // ubicación y el clic en los grupos del mapa.
-const VERSION_JS = '3.56.4';
+const VERSION_JS = '3.57.0';
 (function () {
   const vi = document.documentElement.dataset.v;
   if (!vi || vi.indexOf('__') >= 0 || VERSION_JS.indexOf('__') >= 0 || vi === VERSION_JS) return;
@@ -690,21 +690,49 @@ function pintar() {
    equipos cercanos («9 equipos») y al tocar uno abre su ficha. Usa los mismos filtros y la búsqueda de la lista. */
 const MAPA = { z: 7, cx: 0, cy: 0, w: 0, h: 0, teselas: new Map(), puntos: [], sin: 0, listo: false, ajustado: false, raf: 0, esc: 1, ox: 0, oy: 0 };
 const TES = 256, ZMIN = 3, ZMAX = 17;
-// (3.53.1) proveedores de las imágenes del mapa, en orden: si uno no responde se pasa al siguiente. La página no manda
-// «Referer» (meta referrer), y OpenStreetMap lo exige: por eso cada imagen del mapa lo pide con su propia política.
-// (3.55.1) Google Maps (Map Tiles API) cuando el programa tiene la clave de Google; si no, Esri y por último
-// OpenStreetMap. CARTO se quitó: ahora exige una clave y en vez de fallar entrega imágenes con una marca de agua.
+// (3.57.0) imágenes del mapa: solo Esri (y Google si el programa tiene su clave). OpenStreetMap salió del visor.
+// Tres estilos (calles, satélite e híbrido) y, por estilo, las fuentes en orden: Google (si hay clave, solo calles),
+// Esri con la clave del programa (mosaicos de 512 px de la Location Platform, gratis hasta 2 millones al mes) y Esri
+// sin clave (los mosaicos públicos de siempre). Si una fuente no responde se pasa a la siguiente. La página no manda
+// «Referer» (meta referrer): cada imagen lo pide con su propia política, que es lo que Esri y Google revisan.
 const R2 = (window.devicePixelRatio || 1) > 1.3 ? '@2x' : '';
-const PROV = [
-  { id: 'google', url: (z, x, y) => MAPA.gses ? 'https://tile.googleapis.com/v1/2dtiles/' + z + '/' + x + '/' + y + '?session=' + encodeURIComponent(MAPA.gses) + '&key=' + encodeURIComponent(CFG.google) : '', atr: 'Google · Datos del mapa © Google', gris: false },
-  { id: 'esri', url: (z, x, y) => 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/' + z + '/' + y + '/' + x, atr: '© Esri · OpenStreetMap', gris: false },
-  { id: 'osm', url: (z, x, y) => 'https://tile.openstreetmap.org/' + z + '/' + x + '/' + y + '.png', atr: '© OpenStreetMap', gris: false }
-];
-MAPA.prov = CFG.google ? 0 : 1; MAPA.fallas = 0; MAPA.oks = 0; MAPA.gses = '';
+const AO = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+const ST = 'https://static-map-tiles-api.arcgis.com/arcgis/rest/services/static-basemap-tiles-service/v1/';
+const IB = 'https://ibasemaps-api.arcgis.com/arcgis/rest/services/';
+const tokE = () => encodeURIComponent(CFG.esri || '');
+const capaAO = s => ({ ts: 256, url: (z, x, y) => AO + s + '/MapServer/tile/' + z + '/' + y + '/' + x });
+const capaST = s => ({ ts: 512, url: (z, x, y) => ST + s + '/static/tile/' + z + '/' + y + '/' + x + '?token=' + tokE() + '&language=es' });
+const capaIB = s => ({ ts: 256, url: (z, x, y) => IB + s + '/MapServer/tile/' + z + '/' + y + '/' + x + '?token=' + tokE() });
+const capaG = { ts: 256, url: (z, x, y) => MAPA.gses ? 'https://tile.googleapis.com/v1/2dtiles/' + z + '/' + x + '/' + y + '?session=' + encodeURIComponent(MAPA.gses) + '&key=' + encodeURIComponent(CFG.google) : '' };
+const ATR_C = 'Powered by Esri · Esri, TomTom, Garmin, OpenStreetMap y comunidad GIS';
+const ATR_S = 'Powered by Esri · Esri, Maxar, Earthstar Geographics y comunidad GIS';
+const ESTILOS = {
+  calles: { nom: 'Calles', f: [
+    { id: 'google', si: () => !!CFG.google, capas: [capaG], atr: 'Google · Datos del mapa © Google' },
+    { id: 'esri', si: () => !!CFG.esri, capas: [capaST('arcgis/navigation')], atr: ATR_C },
+    { id: 'esri-libre', si: () => true, capas: [capaAO('World_Street_Map')], atr: ATR_C }] },
+  satelite: { nom: 'Satélite', f: [
+    { id: 'esri', si: () => !!CFG.esri, capas: [capaIB('World_Imagery')], atr: ATR_S },
+    { id: 'esri-libre', si: () => true, capas: [capaAO('World_Imagery')], atr: ATR_S }] },
+  hibrido: { nom: 'Híbrido', f: [
+    { id: 'esri', si: () => !!CFG.esri, capas: [capaIB('World_Imagery'), capaST('arcgis/imagery/labels')], atr: ATR_S },
+    { id: 'esri-libre', si: () => true, capas: [capaAO('World_Imagery'), capaAO('Reference/World_Transportation'), capaAO('Reference/World_Boundaries_and_Places')], atr: ATR_S }] }
+};
+MAPA.estilo = (() => { try { const e = localStorage.getItem('mapaEstilo'); return ESTILOS[e] ? e : 'calles'; } catch (e) { return 'calles'; } })();
+MAPA.fi = 0; MAPA.fallas = 0; MAPA.oks = 0; MAPA.gses = '';
+const fuentes = () => ESTILOS[MAPA.estilo].f.filter(f => f.si());
+const fuente = () => { const l = fuentes(); return l[Math.min(MAPA.fi, l.length - 1)]; };
+function mapaLimpiarTeselas() { MAPA.teselas.forEach(img => img.remove()); MAPA.teselas.clear(); MAPA.fallas = 0; MAPA.oks = 0; }
 function mapaFallaTesela() {
-  if (MAPA.oks > 2 || ++MAPA.fallas < 4 || MAPA.prov >= PROV.length - 1) return;
-  MAPA.prov++; MAPA.fallas = 0;
-  MAPA.teselas.forEach(img => img.remove()); MAPA.teselas.clear(); mapaProv(); mapaDibujar();
+  if (MAPA.oks > 2 || ++MAPA.fallas < 4 || MAPA.fi >= fuentes().length - 1) return;
+  console.warn('El mapa ' + fuente().id + ' no respondió: se usa el siguiente');
+  MAPA.fi++; mapaLimpiarTeselas(); mapaProv(); mapaDibujar();
+}
+function mapaEstilo(e) {
+  if (!ESTILOS[e] || e === MAPA.estilo) return;
+  MAPA.estilo = e; MAPA.fi = 0;
+  try { localStorage.setItem('mapaEstilo', e); } catch (x) { /* */ }
+  mapaLimpiarTeselas(); mapaProv(); mapaDibujar();
 }
 // sesión de Google Maps: se pide una vez y se guarda hasta que vence (unas dos semanas)
 async function mapaSesionGoogle() {
@@ -725,11 +753,15 @@ async function mapaSesionGoogle() {
     try { localStorage.setItem('gSesion', JSON.stringify({ s: j.session, v: +j.expiry || 0, k: CFG.google.slice(-6) })); } catch (e) { /* */ }
   } catch (e) {
     console.warn('Google Maps no respondió (' + e.message + '): se usa otro mapa');
-    if (MAPA.prov === 0) { MAPA.prov = 1; mapaProv(); }
+    if (fuente().id === 'google') { MAPA.fi++; mapaLimpiarTeselas(); mapaProv(); }
   } finally { MAPA.gpidiendo = false; }
   mapaDibujar();
 }
-function mapaProv() { const p = PROV[MAPA.prov], m = $('mapa'); m.classList.toggle('gris', p.gris); m.querySelector('.mAtr').textContent = p.atr; m.dataset.prov = p.id; }
+function mapaProv() {
+  const p = fuente(), m = $('mapa'); m.querySelector('.mAtr').textContent = p.atr; m.dataset.prov = p.id; m.dataset.estilo = MAPA.estilo;
+  m.classList.toggle('sat', MAPA.estilo !== 'calles');
+  m.querySelectorAll('.mEst button').forEach(b => b.classList.toggle('on', b.dataset.est === MAPA.estilo));
+}
 const mx = (lon, z) => (lon + 180) / 360 * TES * 2 ** z;
 const my = (lat, z) => { const s = Math.sin(lat * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * TES * 2 ** z; };
 function vistaMapa() { return document.documentElement.classList.contains('vMapa'); }
@@ -762,7 +794,7 @@ function mapaIniciar() {
   const medio = () => { const l = [...ptr.values()]; return { x: l.reduce((s, p) => s + p.x, 0) / l.length, y: l.reduce((s, p) => s + p.y, 0) / l.length }; };
   const rel = ev => { const r = m.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
   m.addEventListener('pointerdown', ev => {
-    if (ev.target.closest('.mCtl,.mPop,.mAtr,.mRegBar')) return;
+    if (ev.target.closest('.mCtl,.mPop,.mAtr,.mRegBar,.mRutaBar,.mBus,.mEst')) return;
     clearTimeout(MAPA.largo); const pl = rel(ev); MAPA.largo = setTimeout(() => { if (!mov && ptr.size === 1 && !MAPA.reg) { m.dataset.mov = '1'; setTimeout(() => delete m.dataset.mov, 400); puntoInfo(pl); } }, 650);
     // (3.55.2) sin capturar el puntero todavía: con el ratón, la captura hacía que el clic llegara al mapa y no a la
     // marca («37 equipos» no abría su lista en el computador); se captura solo cuando empieza a arrastrar
@@ -797,7 +829,8 @@ function mapaIniciar() {
     if (mov) { m.dataset.mov = '1'; setTimeout(() => delete m.dataset.mov, 30); }
   };
   m.addEventListener('pointerup', fin); m.addEventListener('pointercancel', fin);
-  m.addEventListener('contextmenu', ev => { if (ev.target.closest('.mCtl,.mPop,.mRegBar')) return; ev.preventDefault(); puntoInfo(rel(ev)); });
+  m.querySelector('.mBus form').addEventListener('submit', ev => { ev.preventDefault(); buscarLugar($('busL').value); });
+  m.addEventListener('contextmenu', ev => { if (ev.target.closest('.mCtl,.mPop,.mRegBar,.mRutaBar,.mBus,.mEst')) return; ev.preventDefault(); puntoInfo(rel(ev)); });
   m.addEventListener('dblclick', ev => { if (!ev.target.closest('.mPin,.mCtl,.mPop')) { ev.preventDefault(); mapaZoom(1, rel(ev)); } });
   let rueda = 0, ruedaT = 0;
   m.addEventListener('wheel', ev => {
@@ -813,6 +846,19 @@ function mapaIniciar() {
     if (ev.target.closest('[data-google]')) { zonaGoogle(); return; }
     if (ev.target.closest('[data-yo]')) { const b = ev.target.closest('[data-yo]'); b.disabled = true; miUbicacion().then(y => { MAPA.z = Math.max(MAPA.z, 15); const n = TES * 2 ** MAPA.z; MAPA.cx = mx(y.lon, MAPA.z); MAPA.cy = my(y.lat, MAPA.z); mapaDibujar(); }, e => avisoMapa(e.message)).finally(() => { b.disabled = false; }); return; }
     if (ev.target.closest('[data-regla]')) { reglaActivar(!MAPA.reg); return; }
+    const est = ev.target.closest('[data-est]'); if (est) { mapaEstilo(est.dataset.est); $('mapa').querySelector('.mEst').hidden = true; return; }
+    if (ev.target.closest('[data-capas]')) { const e = $('mapa').querySelector('.mEst'); e.hidden = !e.hidden; return; }
+    if (ev.target.closest('[data-buscar]')) { const b = $('mapa').querySelector('.mBus'); b.hidden = !b.hidden; document.documentElement.classList.toggle('busOn', !b.hidden); if (!b.hidden) $('busL').focus(); return; }
+    if (ev.target.closest('[data-busfin]')) { $('mapa').querySelector('.mBus').hidden = true; document.documentElement.classList.remove('busOn'); $('busR').innerHTML = ''; MAPA.marca = null; mapaDibujar(); return; }
+    const bu = ev.target.closest('[data-bus]'); if (bu) { lugarElegido(MAPA.bus[+bu.dataset.bus]); return; }
+    if (ev.target.closest('.mBus')) return;
+    const pr = ev.target.closest('[data-pruta]'); if (pr) { const [la, lo] = pr.dataset.pruta.split(',').map(Number); rutaTrazar([null, { lat: la, lon: lo }], 'Desde su ubicación hasta ' + (pr.dataset.ptit === 'Este punto' ? 'este punto' : pr.dataset.ptit), { lat: la, lon: lo, z: 17, pin: true, tit: pr.dataset.ptit, ubi: '' }); return; }
+    const re = ev.target.closest('[data-ruta]'); if (re) { rutaEquipo(re.dataset.ruta); return; }
+    if (ev.target.closest('[data-rutafin]')) { rutaQuitar(); return; }
+    if (ev.target.closest('[data-rutapasos]')) { const b = ev.target.closest('[data-rutapasos]'), o = $('mapa').querySelector('.mRutaBar ol'); o.hidden = !o.hidden; b.textContent = o.hidden ? 'Ver indicaciones' : 'Ocultar indicaciones'; return; }
+    if (ev.target.closest('[data-rutagoo]')) { const r = MAPA.ruta; if (r) { const o = r.paradas[0], f = r.paradas[r.paradas.length - 1]; abrirGoogle(Object.assign({ z: 15, pin: true, tit: r.tit, ubi: '' }, r.dest || {}, { lat: f.lat, lon: f.lon, desde: { lat: o.lat, lon: o.lon } })); } return; }
+    if (ev.target.closest('[data-regcar]')) { const l = (MAPA.reg || []).slice(); if (l.length < 2) { $('regTot').textContent = 'Marque al menos dos puntos'; return; } reglaActivar(false); rutaTrazar(l, 'Recorrido medido (' + (l.length - 1) + (l.length > 2 ? ' tramos)' : ' tramo)')); return; }
+    if (ev.target.closest('.mRutaBar')) return;
     if (ev.target.closest('[data-regdes]')) { if (MAPA.reg) { MAPA.reg.pop(); reglaPintar(); } return; }
     if (ev.target.closest('[data-regfin]')) { reglaActivar(false); return; }
     const pc = ev.target.closest('[data-pmed]'); if (pc) { const [la, lo] = pc.dataset.pmed.split(',').map(Number); mapaPopCerrar(); reglaActivar(true); MAPA.reg.push({ lat: la, lon: lo }); reglaPintar(); return; }
@@ -867,25 +913,31 @@ function mapaMarcar(l) {
 }
 function mapaDibujar() {
   if (!MAPA.listo || !vistaMapa() || !MAPA.w) return;
-  const m = $('mapa'), cap = m.querySelector('.mTes'), z = MAPA.z, n = 2 ** z, W = MAPA.w, H = MAPA.h;
+  const m = $('mapa'), cap = m.querySelector('.mTes'), z = MAPA.z, W = MAPA.w, H = MAPA.h;
   const x0 = MAPA.cx - W / 2, y0 = MAPA.cy - H / 2;
   // con el pellizco en curso, las teselas se escalan alrededor de los dedos hasta que se suelta
   cap.style.transform = MAPA.esc !== 1 ? 'translate(' + MAPA.ox + 'px,' + MAPA.oy + 'px) scale(' + MAPA.esc + ') translate(' + (-MAPA.ox) + 'px,' + (-MAPA.oy) + 'px)' : '';
-  const vivas = new Set();
-  const tx0 = Math.floor(x0 / TES), tx1 = Math.floor((x0 + W) / TES), ty0 = Math.max(0, Math.floor(y0 / TES)), ty1 = Math.min(n - 1, Math.floor((y0 + H) / TES));
-  for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
-    const k = z + '/' + tx + '/' + ty; vivas.add(k);
-    let img = MAPA.teselas.get(k);
-    if (!img && !PROV[MAPA.prov].url(z, 0, 0)) { vivas.delete(k); continue; }   // Google: todavía sin sesión
-    if (!img) {
-      img = document.createElement('img'); img.alt = ''; img.draggable = false; img.decoding = 'async';
-      img.referrerPolicy = 'strict-origin-when-cross-origin';
-      img.onerror = mapaFallaTesela;
-      img.src = PROV[MAPA.prov].url(z, ((tx % n) + n) % n, ty);
-      MAPA.teselas.set(k, img); cap.appendChild(img);
+  const vivas = new Set(), fu = fuente();
+  fu.capas.forEach((c, ci) => {
+    // las teselas de 512 px de Esri cubren lo mismo que las de 256 un nivel más arriba: se piden en z-1 y se ponen al doble
+    const zt = c.ts === 512 ? z - 1 : z, S = c.ts === 512 ? TES * 2 : TES, nt = 2 ** zt;
+    if (!c.url(zt, 0, 0)) return;   // Google: todavía sin sesión
+    const tx0 = Math.floor(x0 / S), tx1 = Math.floor((x0 + W) / S), ty0 = Math.max(0, Math.floor(y0 / S)), ty1 = Math.min(nt - 1, Math.floor((y0 + H) / S));
+    for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+      const k = fu.id + MAPA.estilo + ci + '/' + zt + '/' + tx + '/' + ty; vivas.add(k);
+      let img = MAPA.teselas.get(k);
+      if (!img) {
+        img = document.createElement('img'); img.alt = ''; img.draggable = false; img.decoding = 'async';
+        img.referrerPolicy = 'strict-origin-when-cross-origin';
+        img.onerror = mapaFallaTesela;
+        if (S !== TES) { img.style.width = S + 'px'; img.style.height = S + 'px'; }
+        img.style.zIndex = ci;
+        img.src = c.url(zt, ((tx % nt) + nt) % nt, ty);
+        MAPA.teselas.set(k, img); cap.appendChild(img);
+      }
+      img.style.transform = 'translate3d(' + Math.round(tx * S - x0) + 'px,' + Math.round(ty * S - y0) + 'px,0)';
     }
-    img.style.transform = 'translate3d(' + Math.round(tx * TES - x0) + 'px,' + Math.round(ty * TES - y0) + 'px,0)';
-  }
+  });
   MAPA.teselas.forEach((img, k) => { if (!vivas.has(k)) { img.remove(); MAPA.teselas.delete(k); } });
   // (3.53.1) equipos: se agrupan los que taparían su etiqueta con la de otro (se mide el ancho de cada etiqueta), y se
   // repite hasta que ninguna etiqueta se monte sobre otra; así, con muchos equipos en un mismo sitio, sale una sola marca
@@ -946,7 +998,7 @@ function distKm(a, b) {
   const h = Math.sin(dl / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dn / 2) ** 2;
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
 }
-function fmtKm(d) { return d < 1 ? Math.round(d * 1000) + ' m' : (d < 100 ? d.toFixed(2) : Math.round(d)).toString().replace('.', ',') + ' km'; }
+function fmtKm(d) { return d < 1 ? Math.round(d * 1000) + ' m' : (d < 10 ? d.toFixed(2) : d < 100 ? d.toFixed(1) : Math.round(d)).toString().replace('.', ',') + ' km'; }
 // la ubicación de quien mira (la pide el navegador una vez; nada se guarda ni se envía)
 function miUbicacion() {
   return new Promise((ok, mal) => {
@@ -1014,7 +1066,7 @@ function verEnMapa(id) {
     MAPA.z = 16; MAPA.cx = mx(+u.lon, 16); MAPA.cy = my(+u.lat, 16) + 20; mapaDibujar();
     const pop = $('mapa').querySelector('.mPop');
     pop.innerHTML = '<b><i class="pt ' + esc(e.semaforo) + '"></i>' + esc(e.placa) + '<span class="mpRes">' + esc(e.tipo || '') + '</span><button type="button" class="mpX" aria-label="Cerrar">×</button></b>' +
-      '<div class="mpL"><p class="mpU">' + esc(u.texto || '') + (u.fecha ? ' · ' + esc(String(u.fecha).slice(0, 16).replace('T', ' ')) : '') + '</p><button type="button" data-id="' + esc(e.id) + '"><span>Ver la ficha del equipo</span></button></div><button type="button" class="mpG" data-gid="' + esc(e.id) + '">Ver en Google Maps</button>';
+      '<div class="mpL"><p class="mpU">' + esc(u.texto || '') + (u.fecha ? ' · ' + esc(String(u.fecha).slice(0, 16).replace('T', ' ')) : '') + '</p><button type="button" data-id="' + esc(e.id) + '"><span>Ver la ficha del equipo</span></button></div><button type="button" class="mpG" data-ruta="' + esc(e.id) + '">Cómo llegar</button><button type="button" class="mpG" data-gid="' + esc(e.id) + '">Ver en Google Maps</button>';
     pop.hidden = false;
   });
 }
@@ -1044,11 +1096,12 @@ function copiarTexto(t, b) {
   try { navigator.clipboard.writeText(t).then(ok, () => {}); } catch (e) { /* sin portapapeles */ }
 }
 // clic derecho o pulsación larga: las coordenadas de ese punto, la distancia a usted y qué hacer con él
-function puntoInfo(p) {
-  const g = aLatLon(p), c = g.lat.toFixed(6) + ',' + g.lon.toFixed(6), d = MAPA.yo ? distKm(MAPA.yo, g) : null;
+function puntoInfo(p) { puntoInfoLL(aLatLon(p), 'Este punto'); }
+function puntoInfoLL(g, tit) {
+  const c = g.lat.toFixed(6) + ',' + g.lon.toFixed(6), d = MAPA.yo ? distKm(MAPA.yo, g) : null;
   const pop = $('mapa').querySelector('.mPop');
-  pop.innerHTML = '<b>Este punto<button type="button" class="mpX" aria-label="Cerrar">×</button></b><div class="mpL"><p class="mpU"><strong>' + c.replace(',', ', ') + '</strong>' + (d != null ? '<br>A ' + fmtKm(d) + ' en línea recta de usted' : '') + '</p></div>' +
-    '<button type="button" class="mpG" data-pcop="' + c + '">Copiar coordenadas</button><button type="button" class="mpG" data-pmed="' + c + '">Medir distancia desde aquí</button><button type="button" class="mpG" data-pgoo="' + c + '">Ver en Google Maps</button>';
+  pop.innerHTML = '<b>' + esc(tit) + '<button type="button" class="mpX" aria-label="Cerrar">×</button></b><div class="mpL"><p class="mpU"><strong>' + c.replace(',', ', ') + '</strong>' + (d != null ? '<br>A ' + fmtKm(d) + ' en línea recta de usted' : '') + '</p></div>' +
+    '<button type="button" class="mpG" data-pruta="' + c + '" data-ptit="' + esc(tit) + '">Cómo llegar aquí</button><button type="button" class="mpG" data-pcop="' + c + '">Copiar coordenadas</button><button type="button" class="mpG" data-pmed="' + c + '">Medir distancia desde aquí</button><button type="button" class="mpG" data-pgoo="' + c + '">Ver en Google Maps</button>';
   pop.hidden = false;
 }
 // líneas de la medición y el punto azul de «Mi ubicación», sobre el mapa
@@ -1057,6 +1110,15 @@ function dibujarRegla(x0, y0, z) {
   const P = q => [mx(q.lon, z) - x0, my(q.lat, z) - y0];
   let h = '';
   if (MAPA.yo) { const [x, y] = P(MAPA.yo), r = Math.max(8, Math.min(160, MAPA.yo.acc / (156543.03 * Math.cos(MAPA.yo.lat * Math.PI / 180) / 2 ** z))); h += '<circle class="yoA" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + r.toFixed(1) + '"/><circle class="yo" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="7"/>'; }
+  if (MAPA.marca) { const [x, y] = P(MAPA.marca); h += '<path class="mk" transform="translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ')" d="M0 0C-3-7-10-11-10-18a10 10 0 0 1 20 0c0 7-7 11-10 18z"/><circle class="mkC" cx="' + x.toFixed(1) + '" cy="' + (y - 18).toFixed(1) + '" r="3.6"/>'; }
+  if (MAPA.ruta) {   // (3.57.0) ruta por carretera: se dibuja sin los puntos que caerían a menos de 2 px uno de otro
+    let a = null, pp = [];
+    MAPA.ruta.pts.forEach(q => { const p = P(q); if (!a || Math.abs(p[0] - a[0]) + Math.abs(p[1] - a[1]) > 2) { pp.push(p); a = p; } });
+    const t = pp.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+    h += '<polyline class="rtB" points="' + t + '"/><polyline class="rt" points="' + t + '"/>';
+    const f = P(MAPA.ruta.pts[MAPA.ruta.pts.length - 1]), o = P(MAPA.ruta.pts[0]);
+    h += '<circle class="rtO" cx="' + o[0].toFixed(1) + '" cy="' + o[1].toFixed(1) + '" r="6"/><circle class="rtF" cx="' + f[0].toFixed(1) + '" cy="' + f[1].toFixed(1) + '" r="7"/>';
+  }
   const l = MAPA.reg || [];
   if (l.length) {
     const pts = l.map(P);
@@ -1069,6 +1131,95 @@ function dibujarRegla(x0, y0, z) {
     });
   }
   sv.innerHTML = h;
+}
+// (3.57.0) rutas por carretera y buscador de lugares con Esri (clave del programa; gratis hasta 20.000 al mes cada uno)
+function fmtMin(m) { m = Math.round(m); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : ''); }
+async function esriJSON(u) {
+  const r = await fetch(u, { referrerPolicy: 'strict-origin-when-cross-origin', cache: 'no-store' });
+  const j = await r.json().catch(() => null);
+  if (!j) throw new Error('Esri no respondió (HTTP ' + r.status + ')');
+  if (j.error) {
+    const c = j.error.code;
+    throw new Error(c === 498 || c === 499 || c === 403 ? 'Esri no aceptó la clave del programa: revise que esté completa, que tenga los permisos de rutas y de búsqueda y que el sitio del visor esté permitido.' : (j.error.message || 'Esri devolvió un error'));
+  }
+  return j;
+}
+async function rutaEsri(paradas) {
+  const u = 'https://route-api.arcgis.com/arcgis/rest/services/World/Route/NAServer/Route_World/solve?f=json&token=' + tokE() +
+    '&stops=' + paradas.map(p => (+p.lon).toFixed(6) + ',' + (+p.lat).toFixed(6)).join(';') +
+    '&returnDirections=true&directionsLanguage=es&directionsLengthUnits=esriNAUKilometers&outSR=4326&returnStops=false&returnBarriers=false';
+  const j = await esriJSON(u), f = j.routes && j.routes.features && j.routes.features[0];
+  if (!f || !f.geometry) throw new Error('No se encontró una ruta por carretera entre esos puntos.');
+  const pts = []; f.geometry.paths.forEach(pa => pa.forEach(c => pts.push({ lon: c[0], lat: c[1] })));
+  const d = (j.directions && j.directions[0] && j.directions[0].features) || [];
+  return { pts, km: +f.attributes.Total_Kilometers || 0, min: +f.attributes.Total_TravelTime || 0,
+    pasos: d.map(x => ({ t: x.attributes.text, km: +x.attributes.length || 0 })).filter(x => x.t) };
+}
+function mapaVerPuntos(l) {
+  let z = ZMAX;
+  for (; z > ZMIN; z--) {
+    const xs = l.map(q => mx(q.lon, z)), ys = l.map(q => my(q.lat, z));
+    if (Math.max(...xs) - Math.min(...xs) <= MAPA.w - 100 && Math.max(...ys) - Math.min(...ys) <= MAPA.h - 200) break;
+  }
+  const xs = l.map(q => mx(q.lon, z)), ys = l.map(q => my(q.lat, z));
+  MAPA.z = z; MAPA.cx = (Math.max(...xs) + Math.min(...xs)) / 2; MAPA.cy = (Math.max(...ys) + Math.min(...ys)) / 2 - 30; MAPA.ajustado = true;
+}
+function rutaBarra(txt) {
+  const b = $('mapa').querySelector('.mRutaBar'); b.hidden = false;
+  if (txt) { b.querySelector('b').textContent = txt; b.querySelector('span').textContent = ''; b.querySelector('ol').hidden = true; b.querySelector('ol').innerHTML = ''; b.querySelector('[data-rutapasos]').hidden = true; return; }
+  const r = MAPA.ruta;
+  b.querySelector('b').textContent = fmtKm(r.km) + ' · ' + fmtMin(r.min) + ' por carretera';
+  b.querySelector('span').textContent = r.tit + (r.linea != null ? ' · en línea recta ' + fmtKm(r.linea) : '');
+  b.querySelector('ol').innerHTML = r.pasos.map(p => '<li>' + esc(p.t) + (p.km > 0.05 ? ' <small>' + esc(fmtKm(p.km)) + '</small>' : '') + '</li>').join('');
+  b.querySelector('ol').hidden = true;
+  b.querySelector('[data-rutapasos]').hidden = !r.pasos.length; b.querySelector('[data-rutapasos]').textContent = 'Ver indicaciones';
+}
+function rutaQuitar() { MAPA.ruta = null; $('mapa').querySelector('.mRutaBar').hidden = true; mapaDibujar(); }
+// paradas: [{lat, lon}, …]; si la primera es null se usa la ubicación de quien mira el visor
+async function rutaTrazar(paradas, tit, destGoogle) {
+  mapaPopCerrar();
+  if (!CFG.esri) {   // sin clave de Esri: la ruta se ve en la ventana de Google Maps (gratuita), dentro del visor
+    if (paradas.length === 2 && destGoogle) {
+      try { const y = paradas[0] || await miUbicacion(); abrirGoogle(Object.assign({}, destGoogle, { desde: { lat: y.lat, lon: y.lon } })); } catch (e) { avisoMapa(e.message); }
+      return;
+    }
+    avisoMapa('Para trazar rutas por carretera en este mapa, escriba la clave gratuita de Esri en el programa (Visor › Clave de Esri).'); return;
+  }
+  rutaBarra('Calculando la ruta…');
+  try {
+    if (!paradas[0]) { const y = await miUbicacion(); paradas = [{ lat: y.lat, lon: y.lon }].concat(paradas.slice(1)); }
+    const r = await rutaEsri(paradas);
+    let linea = 0; for (let i = 1; i < paradas.length; i++) linea += distKm(paradas[i - 1], paradas[i]);
+    MAPA.ruta = Object.assign(r, { tit, linea, paradas, dest: destGoogle || null });
+    mapaVerPuntos(r.pts); rutaBarra(); mapaDibujar();
+  } catch (e) { rutaBarra(e.message); }
+}
+function rutaEquipo(id) {
+  const e = (V.datos.equipos || []).find(x => x.id === id), u = e && e.ubic;
+  if (!u || u.lat == null) return;
+  const g = { id, lat: +u.lat, lon: +u.lon, z: 17, pin: true, tit: e.placa + (e.tipo ? ' · ' + e.tipo : ''), ubi: u.texto || '' };
+  rutaTrazar([null, { lat: +u.lat, lon: +u.lon }], 'Desde su ubicación hasta ' + e.placa, g);
+}
+async function buscarLugar(q) {
+  const ul = $('busR'); q = q.trim(); if (!q) return;
+  if (!CFG.esri) { ul.innerHTML = '<li class="nada">Para buscar direcciones y lugares, escriba la clave gratuita de Esri en el programa (Visor › Clave de Esri). Las placas y equipos se buscan en la barra de arriba.</li>'; return; }
+  ul.innerHTML = '<li class="nada">Buscando…</li>';
+  const n = TES * 2 ** MAPA.z, lon = MAPA.cx / n * 360 - 180, lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * MAPA.cy / n))) * 180 / Math.PI;
+  try {
+    const j = await esriJSON('https://geocode-api.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&token=' + tokE() +
+      '&SingleLine=' + encodeURIComponent(q) + '&countryCode=COL&maxLocations=6&langCode=es&outFields=PlaceName,Place_addr,Type&location=' + lon.toFixed(5) + ',' + lat.toFixed(5));
+    MAPA.bus = (j.candidates || []).filter(c => c.location).slice(0, 6);
+    ul.innerHTML = MAPA.bus.length ? MAPA.bus.map((c, i) => '<li><button type="button" data-bus="' + i + '"><b>' + esc((c.attributes && c.attributes.PlaceName) || c.address) + '</b><span>' + esc((c.attributes && c.attributes.Place_addr) || c.address) + '</span></button></li>').join('') : '<li class="nada">No se encontró ese lugar en Colombia.</li>';
+  } catch (e) { ul.innerHTML = '<li class="nada">' + esc(e.message) + '</li>'; }
+}
+function lugarElegido(c) {
+  const g = { lat: c.location.y, lon: c.location.x };
+  $('busR').innerHTML = '';
+  const ex = c.extent;
+  if (ex && ex.xmax - ex.xmin > 0.002) mapaVerPuntos([{ lat: ex.ymin, lon: ex.xmin }, { lat: ex.ymax, lon: ex.xmax }]);
+  else { MAPA.z = 16; MAPA.cx = mx(g.lon, 16); MAPA.cy = my(g.lat, 16); }
+  MAPA.marca = g; mapaDibujar();
+  puntoInfoLL(g, (c.attributes && c.attributes.PlaceName) || c.address);
 }
 function quitarFoco() { if (MAPA.foco) { MAPA.foco = ''; if (MAPA.listo) mapaDibujar(); } }
 function mapaPopCerrar() { const p = $('mapa') && $('mapa').querySelector('.mPop'); if (p && !p.hidden) p.hidden = true; }
@@ -1452,7 +1603,7 @@ function abrirFicha(id) {
       fila('Horómetro GPS', ub.horometro != null && !(e.lecturaGps && e.unidad === 'h') ? esc(fmtN(ub.horometro) + ' h') : '') +
       fila('Último evento', esc(ub.evento)) + '</table>';
     // (3.56.1) «Ver en el mapa» abre el mapa del propio visor, centrado en el equipo (ya no lleva a Google Maps)
-    if (ub.lat != null && ub.lon != null) h += '<button type="button" class="mapa" data-vermapa="' + esc(e.id) + '">Ver en el mapa</button>';
+    if (ub.lat != null && ub.lon != null) h += '<div class="fMapaB"><button type="button" class="mapa" data-vermapa="' + esc(e.id) + '">Ver en el mapa</button><button type="button" class="mapa" data-llegar="' + esc(e.id) + '">Cómo llegar</button></div>';
   }
   if (e.notas) h += '<div class="sec">Notas</div><div style="white-space:pre-wrap">' + esc(e.notas) + '</div>';
   $('fCuerpo').innerHTML = h;
@@ -1505,6 +1656,7 @@ function enlazar() {
   });
   $('fCuerpo').addEventListener('click', ev => {
     const vm = ev.target.closest('[data-vermapa]'); if (vm) { verGoogle(vm.dataset.vermapa); return; }
+    const ll = ev.target.closest('[data-llegar]'); if (ll) { const id = ll.dataset.llegar; if (!CFG.esri) { rutaEquipo(id); return; } cerrarVentana($('ficha'), () => { ponerVista(true); mapaMedir(); rutaEquipo(id); }); return; }
     const ce = ev.target.closest('[data-cert]');
     if (ce) {
       const e = V.datos.equipos.find(x => x.id === FICHA_ID); if (!e) return;

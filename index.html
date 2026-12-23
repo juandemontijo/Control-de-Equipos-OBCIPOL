@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="es" data-v="3.56.4">
+<html lang="es" data-v="3.57.0">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.googleapis.com https://server.arcgisonline.com https://tile.openstreetmap.org; connect-src 'self' https://raw.githubusercontent.com https://api.github.com; form-action 'self'; base-uri 'self'; object-src 'none'; frame-src blob: https://www.google.com https://maps.google.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.googleapis.com https://server.arcgisonline.com https://static-map-tiles-api.arcgis.com https://ibasemaps-api.arcgis.com; connect-src 'self' https://raw.githubusercontent.com https://api.github.com; form-action 'self'; base-uri 'self'; object-src 'none'; frame-src blob: https://www.google.com https://maps.google.com">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#d83c1c">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -516,6 +516,26 @@ body:has(dialog[open]) .vistaBtn{display:none}
 .mRegBar[hidden]{display:none}.mRegBar b{font-size:15px}.mRegBar span{font-size:12.5px;color:var(--gris)}
 .mRegBar div{display:flex;gap:8px;margin-top:4px}.mRegBar button{border:1.5px solid rgba(224,48,10,.35);background:#fff;color:#e0300a;border-radius:999px;padding:6px 12px;font:700 13px system-ui,sans-serif;cursor:pointer}
 html.regla .mapaV{cursor:crosshair}.mCtl button.on{background:#e0300a;color:#fff}
+.mReg .rt{fill:none;stroke:#1a73e8;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}.mReg .rtB{fill:none;stroke:#fff;stroke-width:9;stroke-linecap:round;stroke-linejoin:round;opacity:.9}
+.mReg .rtO{fill:#fff;stroke:#1a73e8;stroke-width:3.5}.mReg .rtF{fill:#e0300a;stroke:#fff;stroke-width:3}
+.mReg .mk{fill:#e0300a;stroke:#fff;stroke-width:2}.mReg .mkC{fill:#fff}
+.mRutaBar{position:absolute;left:12px;top:12px;max-width:min(380px,calc(100% - 80px));max-height:calc(100% - 110px);overflow:auto;background:rgba(255,255,255,.95);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-radius:16px;box-shadow:0 6px 22px rgba(0,0,0,.2);padding:10px 12px;display:flex;flex-direction:column;gap:4px;z-index:3}
+.mRutaBar[hidden],.mRutaBar [hidden]{display:none}.mRutaBar b{font-size:15.5px}.mRutaBar>span{font-size:12.5px;color:var(--gris)}
+.mRutaBar div{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}.mRutaBar button{border:1.5px solid rgba(224,48,10,.35);background:#fff;color:#e0300a;border-radius:999px;padding:6px 11px;font:700 12.5px system-ui,sans-serif;cursor:pointer}
+.mRutaBar ol{margin:6px 0 0;padding-left:20px;font-size:13px;line-height:1.35;display:flex;flex-direction:column;gap:5px}.mRutaBar ol small{color:var(--gris);white-space:nowrap}
+.mBus{position:absolute;left:12px;top:12px;width:min(380px,calc(100% - 80px));z-index:4}
+.mBus[hidden]{display:none}
+.mBus form{display:flex;gap:6px;background:#fff;border-radius:999px;box-shadow:0 4px 16px rgba(0,0,0,.2);padding:5px 5px 5px 14px}
+.mBus input{flex:1;min-width:0;border:0;outline:0;font:15px system-ui,-apple-system,"Segoe UI",sans-serif;background:transparent}
+.mBus form button{border:0;background:#e0300a;color:#fff;border-radius:999px;padding:7px 13px;font:700 13px system-ui,sans-serif;cursor:pointer}.mBus form button[data-busfin]{background:#f1f1f3;color:#333;padding:7px 11px}
+.mBus ul{list-style:none;margin:6px 0 0;padding:0;background:rgba(255,255,255,.96);border-radius:14px;box-shadow:0 6px 20px rgba(0,0,0,.18);overflow:hidden}.mBus ul:empty{display:none}
+.mBus li button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;text-align:left;border:0;border-bottom:1px solid #eee;background:none;padding:9px 13px;cursor:pointer;font:14px system-ui,sans-serif}.mBus li button span{font-size:12px;color:var(--gris)}
+.mBus li.nada{padding:10px 13px;font-size:13px;color:var(--gris)}
+html.busOn .mRegBar,html.busOn .mRutaBar{top:64px}
+.mEst{position:absolute;right:62px;top:58px;display:flex;flex-direction:column;background:#fff;border-radius:14px;box-shadow:0 3px 12px rgba(0,0,0,.18);overflow:hidden;z-index:4}
+.mEst[hidden]{display:none}.mEst button{border:0;background:#fff;padding:10px 16px;font:600 14px system-ui,sans-serif;text-align:left;cursor:pointer}.mEst button.on{background:#e0300a;color:#fff}
+.mapaV.sat .mAtr{background:rgba(0,0,0,.45);color:#fff}
+.fMapaB{display:flex;gap:8px;flex-wrap:wrap}.fMapaB button.mapa{flex:1 1 140px;width:auto}
 .il-c{fill:var(--c1,#F6B400)}
 .il-cst{stroke:var(--c1,#F6B400);fill:none;stroke-linecap:round;stroke-linejoin:round}
 .il-cs{fill:#000;fill-opacity:.17}
@@ -546,7 +566,7 @@ html.regla .mapaV{cursor:crosshair}.mCtl button.on{background:#e0300a;color:#fff
 <div class="barraEsp" aria-hidden="true"></div>
 <div class="menu oculto" id="menu" role="menu">
   <button id="mOlvidar" role="menuitem">Olvidar la clave en este equipo</button>
-  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.56.4 · solo lectura · datos cifrados</div>
+  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.57.0 · solo lectura · datos cifrados</div>
 </div>
 <main>
   <div id="msg"></div>
@@ -579,9 +599,9 @@ html.regla .mapaV{cursor:crosshair}.mCtl button.on{background:#e0300a;color:#fff
     <div class="mapaV" id="mapa" role="region" aria-label="Mapa de los equipos">
       <div class="mTes" aria-hidden="true"></div><div class="mPins"></div>
       <div class="mCuenta" id="mapaCuenta"></div>
-      <div class="mCtl"><button type="button" data-zoom="1" aria-label="Acercar">+</button><button type="button" data-zoom="-1" aria-label="Alejar">&minus;</button><button type="button" data-google aria-label="Ver esta zona en Google Maps" title="Ver esta zona en Google Maps" class="mG">G</button><button type="button" data-yo aria-label="Mi ubicación" title="Mi ubicación"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg></button><button type="button" data-regla aria-label="Medir distancia" title="Medir distancia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 16.5 16.5 3l4.5 4.5L7.5 21z"/><path d="M7 12.5l2 2M10 9.5l2 2M13 6.5l2 2"/></svg></button><button type="button" data-centrar aria-label="Ver todos los equipos" title="Ver todos los equipos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
-      <div class="mPop" hidden></div><svg class="mReg" aria-hidden="true"></svg><div class="mRegBar" hidden><b id="regTot">Toque el mapa para empezar a medir</b><span>Toque más puntos para sumar tramos; también puede tocar un equipo.</span><div><button type="button" data-regdes>Deshacer</button><button type="button" data-regfin>Terminar</button></div></div>
-      <a class="mAtr" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© Esri · OpenStreetMap</a>
+      <div class="mCtl"><button type="button" data-zoom="1" aria-label="Acercar">+</button><button type="button" data-zoom="-1" aria-label="Alejar">&minus;</button><button type="button" data-google aria-label="Ver esta zona en Google Maps" title="Ver esta zona en Google Maps" class="mG">G</button><button type="button" data-yo aria-label="Mi ubicación" title="Mi ubicación"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg></button><button type="button" data-capas aria-label="Calles, satélite o híbrido" title="Calles, satélite o híbrido"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3 2.5 8 12 13l9.5-5z"/><path d="m2.5 12.2 9.5 5 9.5-5M2.5 16.4l9.5 5 9.5-5"/></svg></button><button type="button" data-buscar aria-label="Buscar dirección o lugar" title="Buscar dirección o lugar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></button><button type="button" data-regla aria-label="Medir distancia" title="Medir distancia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 16.5 16.5 3l4.5 4.5L7.5 21z"/><path d="M7 12.5l2 2M10 9.5l2 2M13 6.5l2 2"/></svg></button><button type="button" data-centrar aria-label="Ver todos los equipos" title="Ver todos los equipos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
+      <div class="mPop" hidden></div><svg class="mReg" aria-hidden="true"></svg><div class="mRegBar" hidden><b id="regTot">Toque el mapa para empezar a medir</b><span>Toque más puntos para sumar tramos; también puede tocar un equipo.</span><div><button type="button" data-regdes>Deshacer</button><button type="button" data-regcar>Por carretera</button><button type="button" data-regfin>Terminar</button></div></div><div class="mRutaBar" hidden><b></b><span></span><div><button type="button" data-rutapasos>Ver indicaciones</button><button type="button" data-rutagoo>Abrir en Google Maps</button><button type="button" data-rutafin>Quitar</button></div><ol hidden></ol></div><div class="mBus" hidden><form><input id="busL" type="text" placeholder="Dirección, municipio o lugar" autocomplete="off" enterkeyhint="search"><button type="submit">Buscar</button><button type="button" data-busfin aria-label="Cerrar">×</button></form><ul id="busR"></ul></div><div class="mEst" hidden><button type="button" data-est="calles">Calles</button><button type="button" data-est="satelite">Satélite</button><button type="button" data-est="hibrido">Híbrido</button></div>
+      <a class="mAtr" href="https://www.esri.com/en-us/legal/terms/data-attributions" target="_blank" rel="noopener">Powered by Esri</a>
     </div>
   </section>
   <button type="button" class="vistaBtn oculto" id="btnVista" aria-pressed="false"></button>
