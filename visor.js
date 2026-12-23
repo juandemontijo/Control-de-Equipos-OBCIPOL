@@ -6,7 +6,7 @@
 // (3.55.3) la página y visor.js deben ser de la misma versión: si el teléfono o el navegador guardó uno viejo (la copia
 // para abrir sin señal), se borra esa copia y se recarga una sola vez. Con versiones mezcladas faltaban el filtro de
 // ubicación y el clic en los grupos del mapa.
-const VERSION_JS = '3.56.1';
+const VERSION_JS = '3.56.2';
 (function () {
   const vi = document.documentElement.dataset.v;
   if (!vi || vi.indexOf('__') >= 0 || VERSION_JS.indexOf('__') >= 0 || vi === VERSION_JS) return;
@@ -919,6 +919,22 @@ function mapaPin(pin) {
   pop.innerHTML = '<b>' + l.length + ' equipos en este sitio<span class="mpRes">' + ['rojo', 'amarillo', 'verde', 'gris'].filter(k => cu(k)).map(k => '<i class="pt ' + k + '"></i>' + cu(k)).join(' ') + '</span><button type="button" class="mpX" aria-label="Cerrar">×</button></b><div class="mpL">' + l.map(q => '<button type="button" data-id="' + esc(q.id) + '"><i class="pt ' + esc(q.sem) + '"></i><span>' + esc(q.placa) + '</span><small>' + esc(q.tipo) + '</small></button>').join('') + '</div>';
   pop.hidden = false; pop.querySelector('.mpL').scrollTop = 0;
 }
+// (3.56.2) «Ver en el mapa» abre el mapa de Google del equipo dentro del visor (la inserción gratuita de Google Maps, que
+// no pide clave ni cobra), con mapa o satélite. «Ver con los demás equipos» pasa al mapa de la flota (verEnMapa).
+let GM_ID = '';
+function urlGoogle(lat, lon, t) { return 'https://maps.google.com/maps?q=' + encodeURIComponent(lat + ',' + lon) + '&z=17&t=' + (t || 'm') + '&hl=es&output=embed'; }
+function verGoogle(id) {
+  const e = (V.datos.equipos || []).find(x => x.id === id), u = e && e.ubic;
+  if (!u || u.lat == null || u.lon == null) return;
+  GM_ID = id;
+  const d = $('gmapa');
+  $('gmTit').textContent = e.placa + (e.tipo ? ' · ' + e.tipo : '');
+  $('gmUbi').textContent = (u.texto || '') + (u.fecha ? ' · ' + String(u.fecha).slice(0, 16).replace('T', ' ') : '');
+  d.querySelectorAll('.gmTipo button').forEach(b => b.classList.toggle('on', b.dataset.t === 'm'));
+  $('gmF').src = urlGoogle(+u.lat, +u.lon, 'm');
+  cerrarVentana($('ficha'), () => abrirVentana(d));
+}
+function abrirFichaYMapa(id) { verEnMapa(id); }
 function verEnMapa(id) {
   const e = (V.datos.equipos || []).find(x => x.id === id), u = e && e.ubic;
   if (!u || u.lat == null || u.lon == null) return;
@@ -1369,7 +1385,7 @@ function enlazar() {
     if (doc) { cargarPdfJs(); docBlob(doc, 'x.pdf').catch(() => {}); }
   });
   $('fCuerpo').addEventListener('click', ev => {
-    const vm = ev.target.closest('[data-vermapa]'); if (vm) { verEnMapa(vm.dataset.vermapa); return; }
+    const vm = ev.target.closest('[data-vermapa]'); if (vm) { verGoogle(vm.dataset.vermapa); return; }
     const ce = ev.target.closest('[data-cert]');
     if (ce) {
       const e = V.datos.equipos.find(x => x.id === FICHA_ID); if (!e) return;
@@ -1393,6 +1409,13 @@ function enlazar() {
   $('mOlvidar').onclick = () => { $('menu').classList.add('oculto'); olvidarClave(); };
   $('q').addEventListener('input', pintar);
   $('btnVista').onclick = () => ponerVista(!vistaMapa());
+  $('gmCerrar').onclick = () => cerrarVentana($('gmapa'), () => { $('gmF').src = 'about:blank'; });
+  $('gmapa').addEventListener('click', ev => {
+    const t = ev.target.closest('.gmTipo button');
+    if (t) { const e = V.datos.equipos.find(x => x.id === GM_ID), u = e && e.ubic; if (!u) return; $('gmapa').querySelectorAll('.gmTipo button').forEach(b => b.classList.toggle('on', b === t)); $('gmF').src = urlGoogle(+u.lat, +u.lon, t.dataset.t); return; }
+    if (ev.target === $('gmapa')) $('gmCerrar').onclick();
+  });
+  $('gmFlota').onclick = () => { const id = GM_ID; cerrarVentana($('gmapa'), () => { $('gmF').src = 'about:blank'; abrirFichaYMapa(id); }); };
   // (3.55.1) se quitó el modo oscuro: se olvida la elección guardada
   try { localStorage.removeItem('temaVisor'); } catch (e) { /* sin almacenamiento */ }
   { let v = ''; try { v = localStorage.getItem('vistaVisor') || ''; } catch (e) { /* */ } ponerVista(v === 'mapa', true); }
