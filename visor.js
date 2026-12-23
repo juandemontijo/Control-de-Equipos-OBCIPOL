@@ -749,10 +749,16 @@ const ICO_HM = {
 function histHtml(e) {
   const l = e.histMto || [];
   if (!l.length) return ''; // (3.46.0) sin mantenimientos registrados, la sección no aparece
+  // (3.51.8) la bitácora MM-F-04 es un solo archivo con una sección por mantenimiento: una sola tarjeta (la más
+  // reciente) que dice cuántos registros tiene, en vez de una tarjeta por sección que abrían el mismo PDF
+  const nBit = l.filter(m => m.fuente === 'MM-F-04').length;
+  let bitYa = false;
   return '<div class="sec" id="secHist">Mantenimientos ejecutados</div><div class="hm-g">' + l.map((m, i) => {
     const t = m.fuente === 'HSE-F-02' ? 'hse' : m.ver && m.ver.tipo === 'pdf' ? 'pdf' : (m.fuente === 'MM-F-33' ? 'mm33' : 'mm04');
-    return '<button type="button" class="hm-tile ' + t + '" data-ver="' + i + '" aria-label="' + esc(FMT.rotulo(m).texto + ' del ' + FMT.fecha(m.fecha)) + '">' +
-      '<span class="ico">' + ICO_HM[t] + '</span><b>' + esc(FMT.fecha(m.fecha)) + '</b><small>' + esc(m.fuente) + '</small></button>';
+    if (m.fuente === 'MM-F-04') { if (bitYa) return ''; bitYa = true; }
+    const sub = m.fuente === 'MM-F-04' && nBit > 1 ? 'MM-F-04 · ' + nBit + ' registros' : m.fuente;
+    return '<button type="button" class="hm-tile ' + t + '" data-ver="' + i + '" aria-label="' + esc(FMT.rotulo(m).texto + ' del ' + FMT.fecha(m.fecha) + (sub !== m.fuente ? ', ' + nBit + ' registros' : '')) + '">' +
+      '<span class="ico">' + ICO_HM[t] + '</span><b>' + esc(FMT.fecha(m.fecha)) + '</b><small>' + esc(sub) + '</small></button>';
   }).join('') + '</div>';
 }
 // ---- certificados y grúa (3.46.0)
@@ -929,7 +935,8 @@ async function verMto(e, i) {
   const m = (e.histMto || [])[i]; if (!m) return;
   VER = { e, m };
   const tipo = m.ver && m.ver.tipo;
-  $('vTit').textContent = (m.fuente === 'MM-F-04' ? 'Bitácora MM-F-04' : m.fuente === 'HSE-F-02' ? 'Registro fotográfico' : 'MM-F-33') + ' · ' + FMT.fecha(m.fecha);
+  const nBit = (e.histMto || []).filter(x => x.fuente === 'MM-F-04').length;
+  $('vTit').textContent = (m.fuente === 'MM-F-04' ? 'Bitácora MM-F-04' + (nBit > 1 ? ' · ' + nBit + ' registros' : '') : m.fuente === 'HSE-F-02' ? 'Registro fotográfico' : 'MM-F-33') + ' · ' + FMT.fecha(m.fecha);
   const c = $('vCuerpo');
   c.scrollTop = 0;
   const d = $('formato');
@@ -944,7 +951,7 @@ async function verMto(e, i) {
     resumen(tipo === 'pdf' || tipo === 'doc' || tipo === 'hse' ? 'El archivo todavía no está publicado: el programa lo está pasando a PDF o subiendo. Vuelva a mirar en unos minutos.' : 'El archivo original se está preparando en el computador de la oficina; mientras tanto, este es su contenido.');
     return;
   }
-  try { await verPDF(c, pdf.doc, pdf.nom, tipo === 'mm04' ? m.fecha : ''); }
+  try { await verPDF(c, pdf.doc, pdf.nom, ''); }   // (3.51.8) la bitácora completa, desde el principio
   catch (err) { if (VER && VER.m === m) resumen('No se pudo mostrar el archivo (' + (err && err.message || err) + '); este es su contenido.'); }
 }
 function cerrarFormato() { VER = null; cerrarVentana($('formato')); }
