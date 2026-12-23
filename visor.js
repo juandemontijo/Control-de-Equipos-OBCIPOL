@@ -6,7 +6,7 @@
 // (3.55.3) la página y visor.js deben ser de la misma versión: si el teléfono o el navegador guardó uno viejo (la copia
 // para abrir sin señal), se borra esa copia y se recarga una sola vez. Con versiones mezcladas faltaban el filtro de
 // ubicación y el clic en los grupos del mapa.
-const VERSION_JS = '3.56.3';
+const VERSION_JS = '3.56.4';
 (function () {
   const vi = document.documentElement.dataset.v;
   if (!vi || vi.indexOf('__') >= 0 || VERSION_JS.indexOf('__') >= 0 || vi === VERSION_JS) return;
@@ -735,7 +735,7 @@ const my = (lat, z) => { const s = Math.sin(lat * Math.PI / 180); return (0.5 - 
 function vistaMapa() { return document.documentElement.classList.contains('vMapa'); }
 function ponerVista(mapa, sinGuardar) {
   document.documentElement.classList.toggle('vMapa', !!mapa);
-  if (!mapa) quitarFoco();
+  if (!mapa) { quitarFoco(); if (MAPA.reg) reglaActivar(false); }
   const b = $('btnVista');
   b.innerHTML = mapa
     ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9.3h17M3.5 14.6h17M9.2 4v16"/></svg><span>Ver lista</span>'
@@ -762,7 +762,8 @@ function mapaIniciar() {
   const medio = () => { const l = [...ptr.values()]; return { x: l.reduce((s, p) => s + p.x, 0) / l.length, y: l.reduce((s, p) => s + p.y, 0) / l.length }; };
   const rel = ev => { const r = m.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
   m.addEventListener('pointerdown', ev => {
-    if (ev.target.closest('.mCtl,.mPop,.mAtr')) return;
+    if (ev.target.closest('.mCtl,.mPop,.mAtr,.mRegBar')) return;
+    clearTimeout(MAPA.largo); const pl = rel(ev); MAPA.largo = setTimeout(() => { if (!mov && ptr.size === 1 && !MAPA.reg) { m.dataset.mov = '1'; setTimeout(() => delete m.dataset.mov, 400); puntoInfo(pl); } }, 650);
     // (3.55.2) sin capturar el puntero todavía: con el ratón, la captura hacía que el clic llegara al mapa y no a la
     // marca («37 equipos» no abría su lista en el computador); se captura solo cuando empieza a arrastrar
     ptr.set(ev.pointerId, rel(ev));
@@ -774,13 +775,14 @@ function mapaIniciar() {
     ptr.set(ev.pointerId, rel(ev));
     const c = medio(), dx = c.x - ini.x, dy = c.y - ini.y;
     if (!mov && Math.hypot(dx, dy) < 5 && ptr.size < 2) return;
-    if (!mov) { try { m.setPointerCapture(ev.pointerId); } catch (e) { /* */ } }
+    if (!mov) { clearTimeout(MAPA.largo); try { m.setPointerCapture(ev.pointerId); } catch (e) { /* */ } }
     mov = true; mapaPopCerrar();
     MAPA.cx = ini.cx - dx; MAPA.cy = ini.cy - dy;
     if (ptr.size > 1 && ini.d) { MAPA.esc = Math.max(.25, Math.min(4, dist() / ini.d)); MAPA.ox = c.x; MAPA.oy = c.y; }
     mapaPedir();
   });
   const fin = ev => {
+    clearTimeout(MAPA.largo);
     if (!ptr.has(ev.pointerId)) return;
     const p = ptr.get(ev.pointerId); ptr.delete(ev.pointerId);
     if (MAPA.esc !== 1 && ptr.size < 2) {
@@ -795,6 +797,7 @@ function mapaIniciar() {
     if (mov) { m.dataset.mov = '1'; setTimeout(() => delete m.dataset.mov, 30); }
   };
   m.addEventListener('pointerup', fin); m.addEventListener('pointercancel', fin);
+  m.addEventListener('contextmenu', ev => { if (ev.target.closest('.mCtl,.mPop,.mRegBar')) return; ev.preventDefault(); puntoInfo(rel(ev)); });
   m.addEventListener('dblclick', ev => { if (!ev.target.closest('.mPin,.mCtl,.mPop')) { ev.preventDefault(); mapaZoom(1, rel(ev)); } });
   let rueda = 0, ruedaT = 0;
   m.addEventListener('wheel', ev => {
@@ -806,8 +809,19 @@ function mapaIniciar() {
     const z = ev.target.closest('[data-zoom]'); if (z) { mapaZoom(+z.dataset.zoom); return; }
     if (ev.target.closest('[data-centrar]')) { MAPA.ajustado = false; mapaAjustar(); mapaDibujar(); return; }
     if (ev.target.closest('.mpX')) { mapaPopCerrar(); quitarFoco(); return; }
-    const g = ev.target.closest('.mpG'); if (g) { if (g.dataset.gid) verGoogle(g.dataset.gid); else sitioGoogle(g.dataset.gids.split(',')); return; }
+    const g = ev.target.closest('.mpG'); if (g && (g.dataset.gid || g.dataset.gids)) { if (g.dataset.gid) verGoogle(g.dataset.gid); else sitioGoogle(g.dataset.gids.split(',')); return; }
     if (ev.target.closest('[data-google]')) { zonaGoogle(); return; }
+    if (ev.target.closest('[data-yo]')) { const b = ev.target.closest('[data-yo]'); b.disabled = true; miUbicacion().then(y => { MAPA.z = Math.max(MAPA.z, 15); const n = TES * 2 ** MAPA.z; MAPA.cx = mx(y.lon, MAPA.z); MAPA.cy = my(y.lat, MAPA.z); mapaDibujar(); }, e => avisoMapa(e.message)).finally(() => { b.disabled = false; }); return; }
+    if (ev.target.closest('[data-regla]')) { reglaActivar(!MAPA.reg); return; }
+    if (ev.target.closest('[data-regdes]')) { if (MAPA.reg) { MAPA.reg.pop(); reglaPintar(); } return; }
+    if (ev.target.closest('[data-regfin]')) { reglaActivar(false); return; }
+    const pc = ev.target.closest('[data-pmed]'); if (pc) { const [la, lo] = pc.dataset.pmed.split(',').map(Number); mapaPopCerrar(); reglaActivar(true); MAPA.reg.push({ lat: la, lon: lo }); reglaPintar(); return; }
+    const pg = ev.target.closest('[data-pgoo]'); if (pg) { const [la, lo] = pg.dataset.pgoo.split(',').map(Number); abrirGoogle({ lat: la, lon: lo, z: 17, pin: true, tit: 'Este punto en Google Maps', ubi: '' }); return; }
+    const pcp = ev.target.closest('[data-pcop]'); if (pcp) { copiarTexto(pcp.dataset.pcop, pcp); return; }
+    if (MAPA.reg && !ev.target.closest('.mPop,.mRegBar')) {   // midiendo: cada toque agrega un punto (un equipo, su ubicación)
+      const pn = ev.target.closest('.mPin[data-id]'), q = pn && MAPA.puntos.find(x => x.id === pn.dataset.id);
+      MAPA.reg.push(q ? { lat: q.lat, lon: q.lon, et: q.placa } : aLatLon(rel(ev))); reglaPintar(); return;
+    }
     const pop = ev.target.closest('.mPop [data-id]'); if (pop) { abrirFicha(pop.dataset.id); return; }
     const pin = ev.target.closest('.mPin'); if (pin) { mapaPin(pin); return; }
     if (!ev.target.closest('.mPop')) { mapaPopCerrar(); quitarFoco(); }
@@ -900,6 +914,7 @@ function mapaDibujar() {
   const capa = m.querySelector('.mPins');
   if (capa.dataset.h !== pinH) { capa.innerHTML = pinH; capa.dataset.h = pinH; }
   capa.style.transform = cap.style.transform;
+  dibujarRegla(x0, y0, z);
 }
 function mapaPin(pin) {
   if (pin.dataset.id) { abrirFicha(pin.dataset.id); return; }
@@ -925,9 +940,28 @@ function mapaPin(pin) {
 // (3.56.2) «Ver en el mapa» abre el mapa de Google del equipo dentro del visor (la inserción gratuita de Google Maps, que
 // no pide clave ni cobra), con mapa o satélite. «Ver con los demás equipos» pasa al mapa de la flota (verEnMapa).
 let GM_ID = '', GM = null;
+// (3.56.4) distancia en línea recta (fórmula del haversine) y formato en km o m
+function distKm(a, b) {
+  const R = 6371.0088, r = x => x * Math.PI / 180, dl = r(b.lat - a.lat), dn = r(b.lon - a.lon);
+  const h = Math.sin(dl / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dn / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+function fmtKm(d) { return d < 1 ? Math.round(d * 1000) + ' m' : (d < 100 ? d.toFixed(2) : Math.round(d)).toString().replace('.', ',') + ' km'; }
+// la ubicación de quien mira (la pide el navegador una vez; nada se guarda ni se envía)
+function miUbicacion() {
+  return new Promise((ok, mal) => {
+    if (MAPA.yo && Date.now() - MAPA.yo.t < 120000) return ok(MAPA.yo);
+    if (!navigator.geolocation) return mal(new Error('Este navegador no da la ubicación'));
+    navigator.geolocation.getCurrentPosition(p => { MAPA.yo = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, t: Date.now() }; mapaDibujar(); ok(MAPA.yo); },
+      e => mal(new Error(e.code === 1 ? 'No dio permiso para usar su ubicación' : 'No se pudo saber su ubicación')), { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+  });
+}
 function urlGoogle(g, t) {
-  const c = encodeURIComponent(g.lat.toFixed(6) + ',' + g.lon.toFixed(6));
-  return 'https://maps.google.com/maps?' + (g.pin ? 'q=' + c : 'll=' + c) + '&z=' + g.z + '&t=' + (t || 'm') + '&hl=es&output=embed';
+  // (3.56.4) coordenadas con la coma tal cual: con «%2C» Google las tomaba como texto («No se ha podido cargar la
+  // información del sitio») y no acercaba el mapa
+  const c = g.lat.toFixed(6) + ',' + g.lon.toFixed(6);
+  if (g.desde) return 'https://maps.google.com/maps?saddr=' + g.desde.lat.toFixed(6) + ',' + g.desde.lon.toFixed(6) + '&daddr=' + c + '&t=' + (t || 'm') + '&hl=es&output=embed';
+  return 'https://maps.google.com/maps?' + (g.pin ? 'q=' + c + '&ll=' + c : 'll=' + c) + '&z=' + g.z + '&t=' + (t || 'm') + '&hl=es&output=embed';
 }
 // abre la ventana del mapa de Google dentro del visor: un equipo (con su punto) o una zona (sin marcas)
 function abrirGoogle(g) {
@@ -935,11 +969,18 @@ function abrirGoogle(g) {
   const d = $('gmapa');
   $('gmTit').textContent = g.tit;
   $('gmUbi').textContent = g.ubi || '';
+  pintarPieGoogle();
   $('gmFlota').hidden = !g.id;
   d.querySelectorAll('.gmTipo button').forEach(b => b.classList.toggle('on', b.dataset.t === 'm'));
   $('gmF').src = urlGoogle(g, 'm');
   const abrir = () => abrirVentana(d);
   if ($('ficha').open) cerrarVentana($('ficha'), abrir); else abrir();
+}
+function pintarPieGoogle() {
+  const g = GM; if (!g) return;
+  const yo = MAPA.yo, d = yo ? distKm(yo, g) : null;
+  $('gmCoord').innerHTML = '<span>' + g.lat.toFixed(6) + ', ' + g.lon.toFixed(6) + '</span>' + (d != null ? ' · a ' + fmtKm(d) + ' en línea recta de usted' : '');
+  $('gmRuta').textContent = g.desde ? 'Ver el sitio' : 'Cómo llegar desde aquí';
 }
 function verGoogle(id) {
   const e = (V.datos.equipos || []).find(x => x.id === id), u = e && e.ubic;
@@ -976,6 +1017,58 @@ function verEnMapa(id) {
       '<div class="mpL"><p class="mpU">' + esc(u.texto || '') + (u.fecha ? ' · ' + esc(String(u.fecha).slice(0, 16).replace('T', ' ')) : '') + '</p><button type="button" data-id="' + esc(e.id) + '"><span>Ver la ficha del equipo</span></button></div><button type="button" class="mpG" data-gid="' + esc(e.id) + '">Ver en Google Maps</button>';
     pop.hidden = false;
   });
+}
+// (3.56.4) medir distancias en el mapa de la flota, como «Medir distancia» de Google Maps
+function aLatLon(p) {
+  const n = TES * 2 ** MAPA.z, x = MAPA.cx - MAPA.w / 2 + p.x, y = MAPA.cy - MAPA.h / 2 + p.y;
+  return { lat: Math.atan(Math.sinh(Math.PI * (1 - 2 * y / n))) * 180 / Math.PI, lon: x / n * 360 - 180 };
+}
+function reglaActivar(si) {
+  MAPA.reg = si ? (MAPA.reg || []) : null;
+  if (!si) MAPA.reg = null;
+  document.documentElement.classList.toggle('regla', !!si);
+  const b = $('mapa').querySelector('[data-regla]'); if (b) b.classList.toggle('on', !!si);
+  $('mapa').querySelector('.mRegBar').hidden = !si;
+  if (si) mapaPopCerrar();
+  reglaPintar();
+}
+function reglaTotal(l) { let d = 0; for (let i = 1; i < l.length; i++) d += distKm(l[i - 1], l[i]); return d; }
+function reglaPintar() {
+  const l = MAPA.reg || [];
+  const t = $('regTot'); if (t) t.textContent = l.length < 2 ? (l.length ? 'Toque el siguiente punto' : 'Toque el mapa para empezar a medir') : 'Distancia total: ' + fmtKm(reglaTotal(l)) + (l.length > 2 ? ' (' + (l.length - 1) + ' tramos)' : '');
+  mapaDibujar();
+}
+function avisoMapa(txt) { const p = $('mapa').querySelector('.mPop'); p.innerHTML = '<b>' + esc(txt) + '<button type="button" class="mpX" aria-label="Cerrar">×</button></b>'; p.hidden = false; }
+function copiarTexto(t, b) {
+  const ok = () => { if (b) { const v = b.textContent; b.textContent = 'Copiado'; setTimeout(() => { b.textContent = v; }, 1400); } };
+  try { navigator.clipboard.writeText(t).then(ok, () => {}); } catch (e) { /* sin portapapeles */ }
+}
+// clic derecho o pulsación larga: las coordenadas de ese punto, la distancia a usted y qué hacer con él
+function puntoInfo(p) {
+  const g = aLatLon(p), c = g.lat.toFixed(6) + ',' + g.lon.toFixed(6), d = MAPA.yo ? distKm(MAPA.yo, g) : null;
+  const pop = $('mapa').querySelector('.mPop');
+  pop.innerHTML = '<b>Este punto<button type="button" class="mpX" aria-label="Cerrar">×</button></b><div class="mpL"><p class="mpU"><strong>' + c.replace(',', ', ') + '</strong>' + (d != null ? '<br>A ' + fmtKm(d) + ' en línea recta de usted' : '') + '</p></div>' +
+    '<button type="button" class="mpG" data-pcop="' + c + '">Copiar coordenadas</button><button type="button" class="mpG" data-pmed="' + c + '">Medir distancia desde aquí</button><button type="button" class="mpG" data-pgoo="' + c + '">Ver en Google Maps</button>';
+  pop.hidden = false;
+}
+// líneas de la medición y el punto azul de «Mi ubicación», sobre el mapa
+function dibujarRegla(x0, y0, z) {
+  const sv = $('mapa').querySelector('.mReg'); if (!sv) return;
+  const P = q => [mx(q.lon, z) - x0, my(q.lat, z) - y0];
+  let h = '';
+  if (MAPA.yo) { const [x, y] = P(MAPA.yo), r = Math.max(8, Math.min(160, MAPA.yo.acc / (156543.03 * Math.cos(MAPA.yo.lat * Math.PI / 180) / 2 ** z))); h += '<circle class="yoA" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + r.toFixed(1) + '"/><circle class="yo" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="7"/>'; }
+  const l = MAPA.reg || [];
+  if (l.length) {
+    const pts = l.map(P);
+    if (pts.length > 1) h += '<polyline class="ln" points="' + pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ') + '"/>';
+    let acum = 0;
+    pts.forEach((p, i) => {
+      if (i) acum += distKm(l[i - 1], l[i]);
+      h += '<circle class="pv" cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="6"/>';
+      if (i) h += '<text class="et" x="' + (p[0] + 10).toFixed(1) + '" y="' + (p[1] - 10).toFixed(1) + '">' + esc(fmtKm(acum)) + '</text>';
+    });
+  }
+  sv.innerHTML = h;
 }
 function quitarFoco() { if (MAPA.foco) { MAPA.foco = ''; if (MAPA.listo) mapaDibujar(); } }
 function mapaPopCerrar() { const p = $('mapa') && $('mapa').querySelector('.mPop'); if (p && !p.hidden) p.hidden = true; }
@@ -1441,6 +1534,14 @@ function enlazar() {
     if (t) { if (!GM) return; $('gmapa').querySelectorAll('.gmTipo button').forEach(b => b.classList.toggle('on', b === t)); $('gmF').src = urlGoogle(GM, t.dataset.t); return; }
     if (ev.target === $('gmapa')) $('gmCerrar').onclick();
   });
+  $('gmCopiar').onclick = () => { if (GM) copiarTexto(GM.lat.toFixed(6) + ',' + GM.lon.toFixed(6), $('gmCopiar')); };
+  $('gmRuta').onclick = () => {
+    if (!GM) return;
+    if (GM.desde) { delete GM.desde; $('gmF').src = urlGoogle(GM, 'm'); pintarPieGoogle(); return; }
+    $('gmRuta').disabled = true;
+    miUbicacion().then(y => { GM.desde = { lat: y.lat, lon: y.lon }; $('gmF').src = urlGoogle(GM, 'm'); pintarPieGoogle(); },
+      e => { $('gmCoord').textContent = e.message; }).finally(() => { $('gmRuta').disabled = false; });
+  };
   $('gmFlota').onclick = () => { const id = GM_ID; cerrarVentana($('gmapa'), () => { $('gmF').src = 'about:blank'; abrirFichaYMapa(id); }); };
   // (3.55.1) se quitó el modo oscuro: se olvida la elección guardada
   try { localStorage.removeItem('temaVisor'); } catch (e) { /* sin almacenamiento */ }

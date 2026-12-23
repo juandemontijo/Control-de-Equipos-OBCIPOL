@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es" data-v="3.56.3">
+<html lang="es" data-v="3.56.4">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -504,6 +504,18 @@ body:has(dialog[open]) .vistaBtn{display:none}
 .mCtl button.mG{font:800 18px/1 system-ui,-apple-system,"Segoe UI",sans-serif;color:#e0300a}
 .mPop .mpG{flex:none;margin:8px 2px 2px;border:1.5px solid rgba(224,48,10,.35);background:#fff;color:#e0300a;border-radius:999px;padding:10px 14px;font:700 14px system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer}
 #gmFlota[hidden]{display:none}
+.gmTxt{flex:1;min-width:200px;display:flex;flex-direction:column;gap:2px;color:var(--gris);font-size:13.5px}#gmCoord span{font-variant-numeric:tabular-nums;color:var(--texto);font-weight:600}
+.gmB{border:1.5px solid rgba(224,48,10,.35);background:#fff;color:#e0300a;border-radius:999px;padding:9px 14px;font:700 13.5px system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer}
+.gmB[hidden]{display:none}
+.mReg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.mReg .ln{fill:none;stroke:#e0300a;stroke-width:3;stroke-dasharray:8 6;stroke-linecap:round}
+.mReg .pv{fill:#fff;stroke:#e0300a;stroke-width:3}
+.mReg .et{font:700 12.5px system-ui,-apple-system,"Segoe UI",sans-serif;fill:#1d1f2a;paint-order:stroke;stroke:#fff;stroke-width:4px}
+.mReg .yo{fill:#1a73e8;stroke:#fff;stroke-width:3}.mReg .yoA{fill:rgba(26,115,232,.16);stroke:rgba(26,115,232,.4);stroke-width:1}
+.mRegBar{position:absolute;left:12px;top:12px;max-width:min(360px,calc(100% - 80px));background:rgba(255,255,255,.94);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-radius:16px;box-shadow:0 6px 22px rgba(0,0,0,.2);padding:10px 12px;display:flex;flex-direction:column;gap:4px;z-index:3}
+.mRegBar[hidden]{display:none}.mRegBar b{font-size:15px}.mRegBar span{font-size:12.5px;color:var(--gris)}
+.mRegBar div{display:flex;gap:8px;margin-top:4px}.mRegBar button{border:1.5px solid rgba(224,48,10,.35);background:#fff;color:#e0300a;border-radius:999px;padding:6px 12px;font:700 13px system-ui,sans-serif;cursor:pointer}
+html.regla .mapaV{cursor:crosshair}.mCtl button.on{background:#e0300a;color:#fff}
 .il-c{fill:var(--c1,#F6B400)}
 .il-cst{stroke:var(--c1,#F6B400);fill:none;stroke-linecap:round;stroke-linejoin:round}
 .il-cs{fill:#000;fill-opacity:.17}
@@ -534,7 +546,7 @@ body:has(dialog[open]) .vistaBtn{display:none}
 <div class="barraEsp" aria-hidden="true"></div>
 <div class="menu oculto" id="menu" role="menu">
   <button id="mOlvidar" role="menuitem">Olvidar la clave en este equipo</button>
-  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.56.3 · solo lectura · datos cifrados</div>
+  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.56.4 · solo lectura · datos cifrados</div>
 </div>
 <main>
   <div id="msg"></div>
@@ -567,15 +579,15 @@ body:has(dialog[open]) .vistaBtn{display:none}
     <div class="mapaV" id="mapa" role="region" aria-label="Mapa de los equipos">
       <div class="mTes" aria-hidden="true"></div><div class="mPins"></div>
       <div class="mCuenta" id="mapaCuenta"></div>
-      <div class="mCtl"><button type="button" data-zoom="1" aria-label="Acercar">+</button><button type="button" data-zoom="-1" aria-label="Alejar">&minus;</button><button type="button" data-google aria-label="Ver esta zona en Google Maps" title="Ver esta zona en Google Maps" class="mG">G</button><button type="button" data-centrar aria-label="Ver todos los equipos" title="Ver todos los equipos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
-      <div class="mPop" hidden></div>
+      <div class="mCtl"><button type="button" data-zoom="1" aria-label="Acercar">+</button><button type="button" data-zoom="-1" aria-label="Alejar">&minus;</button><button type="button" data-google aria-label="Ver esta zona en Google Maps" title="Ver esta zona en Google Maps" class="mG">G</button><button type="button" data-yo aria-label="Mi ubicación" title="Mi ubicación"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg></button><button type="button" data-regla aria-label="Medir distancia" title="Medir distancia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 16.5 16.5 3l4.5 4.5L7.5 21z"/><path d="M7 12.5l2 2M10 9.5l2 2M13 6.5l2 2"/></svg></button><button type="button" data-centrar aria-label="Ver todos los equipos" title="Ver todos los equipos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
+      <div class="mPop" hidden></div><svg class="mReg" aria-hidden="true"></svg><div class="mRegBar" hidden><b id="regTot">Toque el mapa para empezar a medir</b><span>Toque más puntos para sumar tramos; también puede tocar un equipo.</span><div><button type="button" data-regdes>Deshacer</button><button type="button" data-regfin>Terminar</button></div></div>
       <a class="mAtr" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© Esri · OpenStreetMap</a>
     </div>
   </section>
   <button type="button" class="vistaBtn oculto" id="btnVista" aria-pressed="false"></button>
 </main>
 <dialog id="ficha"><div class="fh"><b id="fTit"></b><button class="ic" id="fCerrar" aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div><div class="fc" id="fCuerpo" tabindex="-1" autofocus></div></dialog>
-<dialog id="gmapa" aria-labelledby="gmTit"><div class="fh"><b id="gmTit"></b><div class="gmTipo" role="group" aria-label="Tipo de mapa"><button type="button" data-t="m" class="on">Mapa</button><button type="button" data-t="k">Satélite</button></div><button class="ic" id="gmCerrar" aria-label="Cerrar el mapa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div><div class="gmCuerpo"><iframe id="gmF" title="Mapa de Google del equipo" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe></div><div class="gmPie"><span id="gmUbi"></span><button type="button" id="gmFlota">Ver con los demás equipos</button></div></dialog>
+<dialog id="gmapa" aria-labelledby="gmTit"><div class="fh"><b id="gmTit"></b><div class="gmTipo" role="group" aria-label="Tipo de mapa"><button type="button" data-t="m" class="on">Mapa</button><button type="button" data-t="k">Satélite</button></div><button class="ic" id="gmCerrar" aria-label="Cerrar el mapa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div><div class="gmCuerpo"><iframe id="gmF" title="Mapa de Google del equipo" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe></div><div class="gmPie"><div class="gmTxt"><span id="gmUbi"></span><span id="gmCoord"></span></div><button type="button" class="gmB" id="gmCopiar">Copiar coordenadas</button><button type="button" class="gmB" id="gmRuta">Cómo llegar desde aquí</button><button type="button" class="gmB" id="gmFlota">Ver con los demás equipos</button></div></dialog>
 <dialog id="formato" aria-labelledby="vTit"><div class="fh"><b id="vTit"></b><button class="ic" id="vCerrar" aria-label="Cerrar el formato"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button></div><div class="fc" id="vCuerpo" tabindex="-1"></div></dialog>
 <script src="config.js" defer></script>
 <script src="ilustraciones.js" defer></script>
