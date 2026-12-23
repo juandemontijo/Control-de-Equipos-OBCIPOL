@@ -590,9 +590,38 @@ function usoEn(e, r) {
   (e.uso || []).forEach(x => { if (x && x.f >= r[0] && x.f <= r[1] && !x.x && x.v > 0) { s += x.v; d++; } });
   return { s, d };
 }
+// (3.55.2) municipio de la ubicación de un equipo, para filtrar por ubicación: «COL - BARRANCABERMEJA (SAN) - …» (GPS),
+// «Cl. 37 # 64-29, Barrancabermeja, Santander, Colombia» (Caterpillar) o lo escrito en el libro («BARRANCABERMEJA»)
+const SIN_UBI = '~sin';
+function lugarDe(e) {
+  let t = String((e.ubic && e.ubic.texto) || e.ubicManual || '').replace(/\s+/g, ' ').trim();
+  if (!t) return '';
+  let m = t.match(/COL\s*-\s*([^()\-]+?)\s*\(/i);
+  if (m) t = m[1];
+  else if (t.indexOf(',') >= 0) {
+    const p = t.split(',').map(x => x.trim()).filter(Boolean);
+    if (p.length && /^colombia$/i.test(p[p.length - 1])) p.pop();
+    t = p.length >= 3 ? p[p.length - 2] : p.length === 2 ? (/\d/.test(p[0]) ? p[1] : p[0]) : p[0] || '';
+  }
+  t = t.replace(/\s*\(.*$/, '').replace(/\bFecha GPS.*$/i, '').trim();
+  return t.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase());
+}
+const claveLugar = e => { const l = lugarDe(e); return l ? norm(l) : SIN_UBI; };
+function pintarUbicaciones() {
+  const sel = $('fUbi'); if (!sel) return;
+  const cat = $('fCat').value, sit = $('fSit').value, n = {}, nombre = {};
+  for (const e of V.datos.equipos) {
+    if ((cat && e.categoria !== cat) || (sit && e.situacion !== sit)) continue;
+    const k = claveLugar(e); n[k] = (n[k] || 0) + 1; if (!nombre[k]) nombre[k] = k === SIN_UBI ? 'Sin ubicación' : lugarDe(e);
+  }
+  const ks = Object.keys(n).sort((a, b) => (a === SIN_UBI) - (b === SIN_UBI) || n[b] - n[a] || a.localeCompare(b));
+  const v = sel.value;
+  const h = '<option value="">Todas las ubicaciones</option>' + ks.map(k => '<option value="' + esc(k) + '">' + esc(nombre[k]) + ' (' + n[k] + ')</option>').join('');
+  if (sel.dataset.h !== h) { sel.innerHTML = h; sel.dataset.h = h; sel.value = ks.includes(v) ? v : ''; }
+}
 function filtrados() {
-  const q = norm($('q').value), cat = $('fCat').value, sit = $('fSit').value, tipo = V.tipo || '', r = rangoOper($('fOper').value);
-  return V.datos.equipos.filter(e => (!cat || e.categoria === cat) && (!sit || e.situacion === sit) && (!tipo || tipoClave(e) === tipo) && (!V.sem || e.semaforo === V.sem) && (!q || textoBusqueda(e).indexOf(q) >= 0) && (!r || usoEn(e, r).s > 0));
+  const q = norm($('q').value), cat = $('fCat').value, sit = $('fSit').value, tipo = V.tipo || '', r = rangoOper($('fOper').value), ubi = ($('fUbi') || {}).value || '';
+  return V.datos.equipos.filter(e => (!cat || e.categoria === cat) && (!sit || e.situacion === sit) && (!tipo || tipoClave(e) === tipo) && (!V.sem || e.semaforo === V.sem) && (!q || textoBusqueda(e).indexOf(q) >= 0) && (!r || usoEn(e, r).s > 0) && (!ubi || claveLugar(e) === ubi));
 }
 const OPER_TXT = { hoy: 'Operaron hoy', semana: 'Operaron en los últimos 7 días', mes: 'Operaron este mes' };
 function pintarConsol(l) {
@@ -619,6 +648,7 @@ function pintar() {
   if (ARR.volando && $('lista').childElementCount) { ARR.repintar = true; return; }
   pintarResumen();
   pintarTipos();
+  pintarUbicaciones();
   const l = filtrados().sort((a, b) => (RANGO[a.semaforo] ?? 4) - (RANGO[b.semaforo] ?? 4) || String(a.placa).localeCompare(String(b.placa)));
   $('cuantos').textContent = l.length + (l.length === 1 ? ' equipo' : ' equipos');
   pintarConsol(l);
@@ -721,7 +751,9 @@ function mapaIniciar() {
   const rel = ev => { const r = m.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
   m.addEventListener('pointerdown', ev => {
     if (ev.target.closest('.mCtl,.mPop,.mAtr')) return;
-    ptr.set(ev.pointerId, rel(ev)); try { m.setPointerCapture(ev.pointerId); } catch (e) { /* */ }
+    // (3.55.2) sin capturar el puntero todavía: con el ratón, la captura hacía que el clic llegara al mapa y no a la
+    // marca («37 equipos» no abría su lista en el computador); se captura solo cuando empieza a arrastrar
+    ptr.set(ev.pointerId, rel(ev));
     const c = medio(); ini = { cx: MAPA.cx, cy: MAPA.cy, x: c.x, y: c.y, d: ptr.size > 1 ? dist() : 0 }; mov = false;
     if (ptr.size > 1) MAPA.esc = 1;
   });
@@ -730,6 +762,7 @@ function mapaIniciar() {
     ptr.set(ev.pointerId, rel(ev));
     const c = medio(), dx = c.x - ini.x, dy = c.y - ini.y;
     if (!mov && Math.hypot(dx, dy) < 5 && ptr.size < 2) return;
+    if (!mov) { try { m.setPointerCapture(ev.pointerId); } catch (e) { /* */ } }
     mov = true; mapaPopCerrar();
     MAPA.cx = ini.cx - dx; MAPA.cy = ini.cy - dy;
     if (ptr.size > 1 && ini.d) { MAPA.esc = Math.max(.25, Math.min(4, dist() / ini.d)); MAPA.ox = c.x; MAPA.oy = c.y; }
@@ -1329,7 +1362,7 @@ function enlazar() {
   // (3.55.1) se quitó el modo oscuro: se olvida la elección guardada
   try { localStorage.removeItem('temaVisor'); } catch (e) { /* sin almacenamiento */ }
   { let v = ''; try { v = localStorage.getItem('vistaVisor') || ''; } catch (e) { /* */ } ponerVista(v === 'mapa', true); }
-  $('fCat').onchange = pintar; $('fSit').onchange = pintar; $('fOper').onchange = pintar;
+  $('fCat').onchange = pintar; $('fSit').onchange = pintar; $('fOper').onchange = pintar; $('fUbi').onchange = pintar;
   $('consol').onclick = ev => { const tr = ev.target.closest('tr[data-id]'); if (tr) { const b = document.querySelector('#lista .eq[data-id="' + CSS.escape(tr.dataset.id) + '"]'); if (b) b.click(); } };
   $('fTipo').onchange = () => { V.tipo = $('fTipo').value; pintar(); };
   $('fTipoBtn').onclick = ev => { ev.stopPropagation(); menuTipos(); };
