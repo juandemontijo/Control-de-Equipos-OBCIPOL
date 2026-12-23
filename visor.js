@@ -6,7 +6,7 @@
 // (3.55.3) la página y visor.js deben ser de la misma versión: si el teléfono o el navegador guardó uno viejo (la copia
 // para abrir sin señal), se borra esa copia y se recarga una sola vez. Con versiones mezcladas faltaban el filtro de
 // ubicación y el clic en los grupos del mapa.
-const VERSION_JS = '3.56.2';
+const VERSION_JS = '3.56.3';
 (function () {
   const vi = document.documentElement.dataset.v;
   if (!vi || vi.indexOf('__') >= 0 || VERSION_JS.indexOf('__') >= 0 || vi === VERSION_JS) return;
@@ -806,6 +806,8 @@ function mapaIniciar() {
     const z = ev.target.closest('[data-zoom]'); if (z) { mapaZoom(+z.dataset.zoom); return; }
     if (ev.target.closest('[data-centrar]')) { MAPA.ajustado = false; mapaAjustar(); mapaDibujar(); return; }
     if (ev.target.closest('.mpX')) { mapaPopCerrar(); quitarFoco(); return; }
+    const g = ev.target.closest('.mpG'); if (g) { if (g.dataset.gid) verGoogle(g.dataset.gid); else sitioGoogle(g.dataset.gids.split(',')); return; }
+    if (ev.target.closest('[data-google]')) { zonaGoogle(); return; }
     const pop = ev.target.closest('.mPop [data-id]'); if (pop) { abrirFicha(pop.dataset.id); return; }
     const pin = ev.target.closest('.mPin'); if (pin) { mapaPin(pin); return; }
     if (!ev.target.closest('.mPop')) { mapaPopCerrar(); quitarFoco(); }
@@ -917,22 +919,46 @@ function mapaPin(pin) {
   const pop = $('mapa').querySelector('.mPop');
   const cu = k => l.filter(q => q.sem === k).length;
   pop.innerHTML = '<b>' + l.length + ' equipos en este sitio<span class="mpRes">' + ['rojo', 'amarillo', 'verde', 'gris'].filter(k => cu(k)).map(k => '<i class="pt ' + k + '"></i>' + cu(k)).join(' ') + '</span><button type="button" class="mpX" aria-label="Cerrar">×</button></b><div class="mpL">' + l.map(q => '<button type="button" data-id="' + esc(q.id) + '"><i class="pt ' + esc(q.sem) + '"></i><span>' + esc(q.placa) + '</span><small>' + esc(q.tipo) + '</small></button>').join('') + '</div>';
+  pop.insertAdjacentHTML('beforeend', '<button type="button" class="mpG" data-gids="' + esc(ids.join(',')) + '">Ver este sitio en Google Maps</button>');
   pop.hidden = false; pop.querySelector('.mpL').scrollTop = 0;
 }
 // (3.56.2) «Ver en el mapa» abre el mapa de Google del equipo dentro del visor (la inserción gratuita de Google Maps, que
 // no pide clave ni cobra), con mapa o satélite. «Ver con los demás equipos» pasa al mapa de la flota (verEnMapa).
-let GM_ID = '';
-function urlGoogle(lat, lon, t) { return 'https://maps.google.com/maps?q=' + encodeURIComponent(lat + ',' + lon) + '&z=17&t=' + (t || 'm') + '&hl=es&output=embed'; }
+let GM_ID = '', GM = null;
+function urlGoogle(g, t) {
+  const c = encodeURIComponent(g.lat.toFixed(6) + ',' + g.lon.toFixed(6));
+  return 'https://maps.google.com/maps?' + (g.pin ? 'q=' + c : 'll=' + c) + '&z=' + g.z + '&t=' + (t || 'm') + '&hl=es&output=embed';
+}
+// abre la ventana del mapa de Google dentro del visor: un equipo (con su punto) o una zona (sin marcas)
+function abrirGoogle(g) {
+  GM = g; GM_ID = g.id || '';
+  const d = $('gmapa');
+  $('gmTit').textContent = g.tit;
+  $('gmUbi').textContent = g.ubi || '';
+  $('gmFlota').hidden = !g.id;
+  d.querySelectorAll('.gmTipo button').forEach(b => b.classList.toggle('on', b.dataset.t === 'm'));
+  $('gmF').src = urlGoogle(g, 'm');
+  const abrir = () => abrirVentana(d);
+  if ($('ficha').open) cerrarVentana($('ficha'), abrir); else abrir();
+}
 function verGoogle(id) {
   const e = (V.datos.equipos || []).find(x => x.id === id), u = e && e.ubic;
   if (!u || u.lat == null || u.lon == null) return;
-  GM_ID = id;
-  const d = $('gmapa');
-  $('gmTit').textContent = e.placa + (e.tipo ? ' · ' + e.tipo : '');
-  $('gmUbi').textContent = (u.texto || '') + (u.fecha ? ' · ' + String(u.fecha).slice(0, 16).replace('T', ' ') : '');
-  d.querySelectorAll('.gmTipo button').forEach(b => b.classList.toggle('on', b.dataset.t === 'm'));
-  $('gmF').src = urlGoogle(+u.lat, +u.lon, 'm');
-  cerrarVentana($('ficha'), () => abrirVentana(d));
+  abrirGoogle({ id, lat: +u.lat, lon: +u.lon, z: 17, pin: true, tit: e.placa + (e.tipo ? ' · ' + e.tipo : ''),
+    ubi: (u.texto || '') + (u.fecha ? ' · ' + String(u.fecha).slice(0, 16).replace('T', ' ') : '') });
+}
+// (3.56.3) la zona que se está viendo en el mapa de la flota, en Google (botón «G» junto al + y el −)
+function zonaGoogle() {
+  const z = MAPA.z, n = TES * 2 ** z;
+  const lon = MAPA.cx / n * 360 - 180, lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * MAPA.cy / n))) * 180 / Math.PI;
+  abrirGoogle({ lat, lon, z: Math.max(3, Math.min(20, z)), pin: false, tit: 'Esta zona en Google Maps', ubi: 'Las placas de los equipos solo se ven en el mapa de la flota.' });
+}
+// (3.56.3) el sitio de un grupo de equipos («32 equipos»), en Google
+function sitioGoogle(ids) {
+  const l = MAPA.puntos.filter(q => ids.includes(q.id)); if (!l.length) return;
+  const lat = l.reduce((a, q) => a + q.lat, 0) / l.length, lon = l.reduce((a, q) => a + q.lon, 0) / l.length;
+  const lg = [...new Set(l.map(q => { const e = V.datos.equipos.find(x => x.id === q.id); return e ? lugarDe(e) : ''; }).filter(Boolean))];
+  abrirGoogle({ lat, lon, z: 17, pin: true, tit: l.length + ' equipos en este sitio', ubi: lg.slice(0, 2).join(' · ') });
 }
 function abrirFichaYMapa(id) { verEnMapa(id); }
 function verEnMapa(id) {
@@ -947,7 +973,7 @@ function verEnMapa(id) {
     MAPA.z = 16; MAPA.cx = mx(+u.lon, 16); MAPA.cy = my(+u.lat, 16) + 20; mapaDibujar();
     const pop = $('mapa').querySelector('.mPop');
     pop.innerHTML = '<b><i class="pt ' + esc(e.semaforo) + '"></i>' + esc(e.placa) + '<span class="mpRes">' + esc(e.tipo || '') + '</span><button type="button" class="mpX" aria-label="Cerrar">×</button></b>' +
-      '<div class="mpL"><p class="mpU">' + esc(u.texto || '') + (u.fecha ? ' · ' + esc(String(u.fecha).slice(0, 16).replace('T', ' ')) : '') + '</p><button type="button" data-id="' + esc(e.id) + '"><span>Ver la ficha del equipo</span></button></div>';
+      '<div class="mpL"><p class="mpU">' + esc(u.texto || '') + (u.fecha ? ' · ' + esc(String(u.fecha).slice(0, 16).replace('T', ' ')) : '') + '</p><button type="button" data-id="' + esc(e.id) + '"><span>Ver la ficha del equipo</span></button></div><button type="button" class="mpG" data-gid="' + esc(e.id) + '">Ver en Google Maps</button>';
     pop.hidden = false;
   });
 }
@@ -1412,7 +1438,7 @@ function enlazar() {
   $('gmCerrar').onclick = () => cerrarVentana($('gmapa'), () => { $('gmF').src = 'about:blank'; });
   $('gmapa').addEventListener('click', ev => {
     const t = ev.target.closest('.gmTipo button');
-    if (t) { const e = V.datos.equipos.find(x => x.id === GM_ID), u = e && e.ubic; if (!u) return; $('gmapa').querySelectorAll('.gmTipo button').forEach(b => b.classList.toggle('on', b === t)); $('gmF').src = urlGoogle(+u.lat, +u.lon, t.dataset.t); return; }
+    if (t) { if (!GM) return; $('gmapa').querySelectorAll('.gmTipo button').forEach(b => b.classList.toggle('on', b === t)); $('gmF').src = urlGoogle(GM, t.dataset.t); return; }
     if (ev.target === $('gmapa')) $('gmCerrar').onclick();
   });
   $('gmFlota').onclick = () => { const id = GM_ID; cerrarVentana($('gmapa'), () => { $('gmF').src = 'about:blank'; abrirFichaYMapa(id); }); };

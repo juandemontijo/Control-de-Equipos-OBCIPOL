@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es" data-v="3.56.2">
+<html lang="es" data-v="3.56.3">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -501,6 +501,9 @@ body:has(dialog[open]) .vistaBtn{display:none}
 .gmPie{display:flex;align-items:center;gap:12px;padding:12px 16px 16px;flex-wrap:wrap}
 #gmUbi{flex:1;min-width:180px;color:var(--gris);font-size:13.5px}
 #gmFlota{border:1.5px solid rgba(224,48,10,.35);background:#fff;color:#e0300a;border-radius:999px;padding:10px 16px;font:700 14px system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer}
+.mCtl button.mG{font:800 18px/1 system-ui,-apple-system,"Segoe UI",sans-serif;color:#e0300a}
+.mPop .mpG{flex:none;margin:8px 2px 2px;border:1.5px solid rgba(224,48,10,.35);background:#fff;color:#e0300a;border-radius:999px;padding:10px 14px;font:700 14px system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer}
+#gmFlota[hidden]{display:none}
 .il-c{fill:var(--c1,#F6B400)}
 .il-cst{stroke:var(--c1,#F6B400);fill:none;stroke-linecap:round;stroke-linejoin:round}
 .il-cs{fill:#000;fill-opacity:.17}
@@ -531,7 +534,7 @@ body:has(dialog[open]) .vistaBtn{display:none}
 <div class="barraEsp" aria-hidden="true"></div>
 <div class="menu oculto" id="menu" role="menu">
   <button id="mOlvidar" role="menuitem">Olvidar la clave en este equipo</button>
-  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.56.2 · solo lectura · datos cifrados</div>
+  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.56.3 · solo lectura · datos cifrados</div>
 </div>
 <main>
   <div id="msg"></div>
@@ -564,7 +567,7 @@ body:has(dialog[open]) .vistaBtn{display:none}
     <div class="mapaV" id="mapa" role="region" aria-label="Mapa de los equipos">
       <div class="mTes" aria-hidden="true"></div><div class="mPins"></div>
       <div class="mCuenta" id="mapaCuenta"></div>
-      <div class="mCtl"><button type="button" data-zoom="1" aria-label="Acercar">+</button><button type="button" data-zoom="-1" aria-label="Alejar">&minus;</button><button type="button" data-centrar aria-label="Ver todos los equipos" title="Ver todos los equipos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
+      <div class="mCtl"><button type="button" data-zoom="1" aria-label="Acercar">+</button><button type="button" data-zoom="-1" aria-label="Alejar">&minus;</button><button type="button" data-google aria-label="Ver esta zona en Google Maps" title="Ver esta zona en Google Maps" class="mG">G</button><button type="button" data-centrar aria-label="Ver todos los equipos" title="Ver todos los equipos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
       <div class="mPop" hidden></div>
       <a class="mAtr" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© Esri · OpenStreetMap</a>
     </div>
