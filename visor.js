@@ -649,6 +649,21 @@ function pintar() {
    equipos cercanos («9 equipos») y al tocar uno abre su ficha. Usa los mismos filtros y la búsqueda de la lista. */
 const MAPA = { z: 7, cx: 0, cy: 0, w: 0, h: 0, teselas: new Map(), puntos: [], sin: 0, listo: false, ajustado: false, raf: 0, esc: 1, ox: 0, oy: 0 };
 const TES = 256, ZMIN = 3, ZMAX = 17;
+// (3.53.1) proveedores de las imágenes del mapa, en orden: si uno no responde se pasa al siguiente. La página no manda
+// «Referer» (meta referrer), y OpenStreetMap lo exige: por eso cada imagen del mapa lo pide con su propia política.
+const R2 = (window.devicePixelRatio || 1) > 1.3 ? '@2x' : '';
+const PROV = [
+  { id: 'carto', url: (z, x, y) => 'https://' + 'abcd'[(x + y) & 3] + '.basemaps.cartocdn.com/rastertiles/voyager/' + z + '/' + x + '/' + y + R2 + '.png', atr: '© OpenStreetMap · © CARTO', gris: false },
+  { id: 'esri', url: (z, x, y) => 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/' + z + '/' + y + '/' + x, atr: '© Esri · OpenStreetMap', gris: false },
+  { id: 'osm', url: (z, x, y) => 'https://tile.openstreetmap.org/' + z + '/' + x + '/' + y + '.png', atr: '© OpenStreetMap', gris: false }
+];
+MAPA.prov = 0; MAPA.fallas = 0; MAPA.oks = 0;
+function mapaFallaTesela() {
+  if (MAPA.oks > 2 || ++MAPA.fallas < 4 || MAPA.prov >= PROV.length - 1) return;
+  MAPA.prov++; MAPA.fallas = 0;
+  MAPA.teselas.forEach(img => img.remove()); MAPA.teselas.clear(); mapaProv(); mapaDibujar();
+}
+function mapaProv() { const p = PROV[MAPA.prov], m = $('mapa'); m.classList.toggle('gris', p.gris); m.querySelector('.mAtr').textContent = p.atr; m.dataset.prov = p.id; }
 const mx = (lon, z) => (lon + 180) / 360 * TES * 2 ** z;
 const my = (lat, z) => { const s = Math.sin(lat * Math.PI / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * TES * 2 ** z; };
 function vistaMapa() { return document.documentElement.classList.contains('vMapa'); }
@@ -720,11 +735,13 @@ function mapaIniciar() {
     if (m.dataset.mov) return;
     const z = ev.target.closest('[data-zoom]'); if (z) { mapaZoom(+z.dataset.zoom); return; }
     if (ev.target.closest('[data-centrar]')) { MAPA.ajustado = false; mapaAjustar(); mapaDibujar(); return; }
-    const pop = ev.target.closest('.mPop [data-id]'); if (pop) { mapaPopCerrar(); abrirFicha(pop.dataset.id); return; }
+    if (ev.target.closest('.mpX')) { mapaPopCerrar(); return; }
+    const pop = ev.target.closest('.mPop [data-id]'); if (pop) { abrirFicha(pop.dataset.id); return; }
     const pin = ev.target.closest('.mPin'); if (pin) { mapaPin(pin); return; }
     if (!ev.target.closest('.mPop')) mapaPopCerrar();
   });
-  cap.addEventListener('load', ev => { if (ev.target.tagName === 'IMG') ev.target.classList.add('ok'); }, true);
+  cap.addEventListener('load', ev => { if (ev.target.tagName === 'IMG') { ev.target.classList.add('ok'); MAPA.oks++; } }, true);
+  mapaProv();
 }
 function mapaMedir() { const m = $('mapa'); MAPA.w = m.clientWidth; MAPA.h = m.clientHeight; }
 function mapaPedir() { if (!MAPA.raf) MAPA.raf = requestAnimationFrame(() => { MAPA.raf = 0; mapaDibujar(); }); }
@@ -774,15 +791,30 @@ function mapaDibujar() {
     let img = MAPA.teselas.get(k);
     if (!img) {
       img = document.createElement('img'); img.alt = ''; img.draggable = false; img.decoding = 'async';
-      img.src = 'https://tile.openstreetmap.org/' + z + '/' + (((tx % n) + n) % n) + '/' + ty + '.png';
+      img.referrerPolicy = 'strict-origin-when-cross-origin';
+      img.onerror = mapaFallaTesela;
+      img.src = PROV[MAPA.prov].url(z, ((tx % n) + n) % n, ty);
       MAPA.teselas.set(k, img); cap.appendChild(img);
     }
     img.style.transform = 'translate3d(' + Math.round(tx * TES - x0) + 'px,' + Math.round(ty * TES - y0) + 'px,0)';
   }
   MAPA.teselas.forEach((img, k) => { if (!vivas.has(k)) { img.remove(); MAPA.teselas.delete(k); } });
-  // equipos: los que quedan a menos de 46 px se agrupan
-  const pts = MAPA.puntos.map(q => ({ q, x: mx(q.lon, z) - x0, y: my(q.lat, z) - y0 })), grupos = [];
-  pts.forEach(p => { const g = grupos.find(g => Math.hypot(g.x - p.x, g.y - p.y) < 46); if (g) { g.l.push(p); g.x = g.l.reduce((s, a) => s + a.x, 0) / g.l.length; g.y = g.l.reduce((s, a) => s + a.y, 0) / g.l.length; } else grupos.push({ x: p.x, y: p.y, l: [p] }); });
+  // (3.53.1) equipos: se agrupan los que taparían su etiqueta con la de otro (se mide el ancho de cada etiqueta), y se
+  // repite hasta que ninguna etiqueta se monte sobre otra; así, con muchos equipos en un mismo sitio, sale una sola marca
+  const pts = MAPA.puntos.map(q => ({ q, x: mx(q.lon, z) - x0, y: my(q.lat, z) - y0 }));
+  const ancho = g => g.l.length > 1 ? 34 + 9 * String(g.l.length).length + 60 : 40 + 8.6 * String(g.l[0].q.placa).length;
+  let grupos = pts.map(p => ({ x: p.x, y: p.y, l: [p] }));
+  for (let cambio = true, vueltas = 0; cambio && vueltas <= pts.length; vueltas++) {
+    cambio = false;
+    for (let i = 0; i < grupos.length && !cambio; i++) for (let j = i + 1; j < grupos.length; j++) {
+      const a = grupos[i], b = grupos[j];
+      if (Math.abs(a.x - b.x) < (ancho(a) + ancho(b)) / 2 + 6 && Math.abs(a.y - b.y) < 40) {
+        a.l = a.l.concat(b.l); a.x = a.l.reduce((s, p) => s + p.x, 0) / a.l.length; a.y = a.l.reduce((s, p) => s + p.y, 0) / a.l.length;
+        grupos.splice(j, 1); cambio = true; break;
+      }
+    }
+  }
+  grupos.sort((a, b) => a.y - b.y);   // las de abajo quedan encima
   const pinH = grupos.map(g => {
     const vis = g.x > -80 && g.x < W + 80 && g.y > -40 && g.y < H + 60; if (!vis) return '';
     const st = 'transform:translate3d(' + Math.round(g.x) + 'px,' + Math.round(g.y) + 'px,0)';
@@ -798,8 +830,10 @@ function mapaPin(pin) {
   const ids = pin.dataset.ids.split(','), l = MAPA.puntos.filter(q => ids.includes(q.id));
   const z = MAPA.z, xs = l.map(q => mx(q.lon, z)), ys = l.map(q => my(q.lat, z));
   const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
-  if (span > 2 && MAPA.z < ZMAX) {   // separados: se acerca hasta verlos
-    let dz = 1; while (MAPA.z + dz < ZMAX && span * 2 ** dz < Math.min(MAPA.w, MAPA.h) * .45) dz++;
+  // si ni con el mapa lo más cerca posible se separarían (están en el mismo patio o edificio), se muestra la lista
+  const sep = span * 2 ** (ZMAX - MAPA.z) > 140 + 6 * l.length;
+  if (sep && MAPA.z < ZMAX) {
+    let dz = 1; while (MAPA.z + dz < ZMAX && span * 2 ** dz < Math.min(MAPA.w, MAPA.h) * .55) dz++;
     MAPA.cx = (Math.max(...xs) + Math.min(...xs)) / 2; MAPA.cy = (Math.max(...ys) + Math.min(...ys)) / 2;
     mapaZoom(dz); return;
   }
@@ -807,8 +841,9 @@ function mapaPin(pin) {
   const sem = { rojo: 0, amarillo: 1, gris: 2, verde: 3 };
   l.sort((a, b) => (sem[a.sem] ?? 4) - (sem[b.sem] ?? 4) || String(a.placa).localeCompare(String(b.placa)));
   const pop = $('mapa').querySelector('.mPop');
-  pop.innerHTML = '<b>' + l.length + ' equipos en el mismo sitio</b>' + l.map(q => '<button type="button" data-id="' + esc(q.id) + '"><i class="pt ' + esc(q.sem) + '"></i><span>' + esc(q.placa) + '</span><small>' + esc(q.tipo) + '</small></button>').join('');
-  pop.hidden = false;
+  const cu = k => l.filter(q => q.sem === k).length;
+  pop.innerHTML = '<b>' + l.length + ' equipos en este sitio<span class="mpRes">' + ['rojo', 'amarillo', 'verde', 'gris'].filter(k => cu(k)).map(k => '<i class="pt ' + k + '"></i>' + cu(k)).join(' ') + '</span><button type="button" class="mpX" aria-label="Cerrar">×</button></b><div class="mpL">' + l.map(q => '<button type="button" data-id="' + esc(q.id) + '"><i class="pt ' + esc(q.sem) + '"></i><span>' + esc(q.placa) + '</span><small>' + esc(q.tipo) + '</small></button>').join('') + '</div>';
+  pop.hidden = false; pop.querySelector('.mpL').scrollTop = 0;
 }
 function mapaPopCerrar() { const p = $('mapa') && $('mapa').querySelector('.mPop'); if (p && !p.hidden) p.hidden = true; }
 /* uso diario (3.44.0): horas trabajadas (pesada) o km recorridos (transporte) por día, según el GPS */
@@ -1265,6 +1300,13 @@ function enlazar() {
   $('mOlvidar').onclick = () => { $('menu').classList.add('oculto'); olvidarClave(); };
   $('q').addEventListener('input', pintar);
   $('btnVista').onclick = () => ponerVista(!vistaMapa());
+  // (3.54.0) modo oscuro / claro
+  const pintarTema = () => { const o = document.documentElement.classList.contains('oscuro');
+    $('btnTema').setAttribute('aria-label', o ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
+    const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = o ? '#8f2410' : '#d83c1c'; };
+  $('btnTema').onclick = () => { const o = document.documentElement.classList.toggle('oscuro');
+    try { localStorage.setItem('temaVisor', o ? 'oscuro' : 'claro'); } catch (e) { /* sin almacenamiento */ } pintarTema(); };
+  pintarTema();
   { let v = ''; try { v = localStorage.getItem('vistaVisor') || ''; } catch (e) { /* */ } ponerVista(v === 'mapa', true); }
   $('fCat').onchange = pintar; $('fSit').onchange = pintar; $('fOper').onchange = pintar;
   $('consol').onclick = ev => { const tr = ev.target.closest('tr[data-id]'); if (tr) { const b = document.querySelector('#lista .eq[data-id="' + CSS.escape(tr.dataset.id) + '"]'); if (b) b.click(); } };
