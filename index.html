@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es" data-v="3.57.5">
+<html lang="es" data-v="3.57.6">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -116,26 +116,26 @@ header.top .tit{flex:1;min-width:0}
    logo se va y en su lugar aparece la flecha «^» para subir al principio; el menú son tres puntos horizontales en un
    círculo de vidrio. Sin animar tamaños (redibujarían la barra en cada cuadro): la cápsula entra con transform y opacidad */
 header.top .arriba{width:0;padding:0;margin:0;overflow:hidden;opacity:0;border:0;flex:none;pointer-events:none;transform:scale(.3) rotate(-120deg)}
-header.top.compacto{top:calc(var(--sup) + 6px);left:0;right:0;width:min(780px,calc(100% - 20px));margin:0 auto;padding:5px;border-radius:999px;flex-wrap:nowrap;column-gap:7px;
-  background:rgba(255,255,255,.12)!important;-webkit-backdrop-filter:blur(12px) saturate(200%)!important;backdrop-filter:blur(12px) saturate(200%)!important;
-  border:1px solid rgba(255,255,255,.85);box-shadow:inset 0 1px 1px #fff,inset 0 -1px 2px rgba(255,255,255,.5),inset 0 0 10px rgba(255,255,255,.35),0 8px 22px rgba(0,0,0,.12)!important;
-  animation:capsulaEntra .5s cubic-bezier(.34,1.35,.5,1)}
-@keyframes capsulaEntra{from{opacity:.35;transform:translateY(-10px) scale(.96)}to{opacity:1;transform:none}}
+/* (3.57.6) la barra roja de vidrio se queda (no flota): al bajar, el logo y el título se van y en el mismo renglón
+   quedan la flecha para subir, el buscador y los tres puntos, con botones de vidrio estilo iPhone */
+header.top.compacto{flex-wrap:nowrap;column-gap:10px;padding:calc(var(--sup) + 10px) 12px 12px}
+header.top.compacto>.arriba,header.top.compacto>.hq,header.top.compacto>#btnMenu{animation:filaEntra .45s cubic-bezier(.34,1.35,.5,1)}
+@keyframes filaEntra{from{opacity:0;transform:translateY(8px) scale(.94)}to{opacity:1;transform:none}}
 header.top.compacto>.logoV,header.top.compacto .tit{display:none}
-header.top.compacto .arriba{width:36px;height:36px;opacity:1;pointer-events:auto;transform:none;transition:transform .6s cubic-bezier(.34,1.35,.5,1),opacity .3s;border-radius:50%}
-header.top.compacto .arriba,header.top.compacto #btnMenu{color:var(--rojo);background:rgba(255,255,255,.42);border:1px solid rgba(255,255,255,.9);box-shadow:inset 0 1px 1px #fff,0 3px 8px rgba(0,0,0,.08)}
-header.top.compacto .ic{width:36px;height:36px}
-header.top.compacto .arriba svg{width:20px;height:20px}
+header.top.compacto .arriba{width:46px;height:46px;opacity:1;pointer-events:auto;transform:none;transition:transform .6s cubic-bezier(.34,1.35,.5,1),opacity .3s;border-radius:50%}
+header.top.compacto .arriba,header.top.compacto #btnMenu{color:#fff;background:rgba(255,255,255,.2);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.6);box-shadow:inset 0 1px 1px rgba(255,255,255,.55),0 3px 10px rgba(120,30,10,.18)}
+header.top.compacto .ic{width:46px;height:46px}
+header.top.compacto .arriba svg{width:24px;height:24px}
+header.top.compacto #btnMenu svg{width:24px;height:24px}
 header.top.compacto .arriba:active,header.top.compacto #btnMenu:active{transform:scale(.88)}
 header.top.compacto .hq{flex:1 1 auto;order:0;min-width:0;max-height:none;padding:0;margin:0;overflow:visible}
 header.top.compacto #btnMenu{order:1}
-header.top.compacto .hq input{height:36px;max-width:none;background-color:rgba(255,255,255,.55);background-size:16px 16px;background-position:12px 50%;padding-left:36px;font-size:15px;box-shadow:none}
+header.top.compacto .hq input{height:46px;max-width:760px;margin:0 auto;background-color:#fff;background-size:19px 19px;background-position:15px 50%;padding-left:44px;font-size:17px;box-shadow:0 4px 12px rgba(90,20,5,.16)}
 header.top.compacto .hq input:focus{box-shadow:inset 0 0 0 2px rgba(224,48,10,.35)}
 /* borde de arriba: la lista se difumina bajo la hora mientras flota la cápsula */
-#bordeSup{position:fixed;left:0;right:0;top:0;height:calc(var(--sup) + 22px);z-index:4;pointer-events:none;opacity:0;transition:opacity .35s;
+#bordeSup{position:fixed;left:0;right:0;top:0;height:calc(var(--sup) + 62px);z-index:4;pointer-events:none;opacity:0;transition:opacity .35s;
   background:linear-gradient(180deg,rgba(244,245,248,.9),rgba(244,245,248,0))}
-html.capsula #bordeSup{opacity:1}
-html.atras header.top.compacto{top:calc(var(--yAtras,0px) + var(--sup) + 6px)}
+
 header.top b{display:block;font-size:18px;line-height:1.2;letter-spacing:-.01em}
 header.top small{display:block;font-size:12.5px;opacity:.95;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
 .ic{width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.2);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:#fff;display:grid;place-items:center;flex:none}
@@ -631,13 +631,13 @@ html.pTira body{will-change:transform}
   <button class="ic oculto" id="btnAct" aria-label="Actualizar" title="Actualizar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
   <button class="ic oculto" id="btnMenu" aria-label="Menú" title="Menú"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="18.5" cy="12" r="1.9"/></svg></button>
   <i class="linea" aria-hidden="true"></i>
-  <div class="hq" aria-hidden="true"><input id="q2" type="search" placeholder="Buscar placa, marca, modelo, serie…" autocomplete="off" aria-label="Buscar" tabindex="-1"></div>
+  <div class="hq" aria-hidden="true"><input id="q2" type="search" placeholder="Buscar placa o marca…" autocomplete="off" aria-label="Buscar" tabindex="-1"></div>
 </header>
 <div class="barraEsp" aria-hidden="true"></div>
 <div id="bordeSup" aria-hidden="true"></div>
 <div class="menu oculto" id="menu" role="menu">
   <button id="mOlvidar" role="menuitem">Olvidar la clave en este equipo</button>
-  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.57.5 · solo lectura · datos cifrados</div>
+  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.57.6 · solo lectura · datos cifrados</div>
 </div>
 <main>
   <div id="msg"></div>

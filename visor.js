@@ -6,7 +6,7 @@
 // (3.55.3) la página y visor.js deben ser de la misma versión: si el teléfono o el navegador guardó uno viejo (la copia
 // para abrir sin señal), se borra esa copia y se recarga una sola vez. Con versiones mezcladas faltaban el filtro de
 // ubicación y el clic en los grupos del mapa.
-const VERSION_JS = '3.57.5';
+const VERSION_JS = '3.57.6';
 (function () {
   const vi = document.documentElement.dataset.v;
   if (!vi || vi.indexOf('__') >= 0 || VERSION_JS.indexOf('__') >= 0 || vi === VERSION_JS) return;
@@ -1688,13 +1688,14 @@ function iniciarTirar() {
     sup = prSup(); casa = b && b.width ? { x: b.left, y: b.top, w: b.width } : { x: 16, y: sup + 16, w: 46 };
     lg.style.width = lg.style.height = casa.w + 'px'; L = { x: casa.x, y: casa.y, s: 1 }; ponLogo();
     PR.activo = true; document.documentElement.classList.add('pTira'); lg.style.display = 'block';
+    tituloEscribir(false);   // (3.57.6) al bajar la página para actualizar se borran «Control de equipos» y la línea de lectura
   }
   async function volver(ms) {
     const a = { ...L }, r0 = PR.r;
     await correr(ms, k => { const q = eio(k), r = r0 * (1 - ease(k)), fx = casa.x, fy = casa.y + r, cx = (a.x + fx) / 2 + 40, cy = Math.min(a.y, fy) - 30, u = 1 - q;
       L.x = u * u * a.x + 2 * u * q * cx + q * q * fx; L.y = u * u * a.y + 2 * u * q * cy + q * q * fy; L.s = a.s + (1 - a.s) * q; ponLogo(); pintar(r); });
     document.body.style.transform = ''; capa.style.height = '0px'; lg.style.display = 'none'; txt.textContent = '';
-    requestAnimationFrame(() => { document.documentElement.classList.remove('pTira'); PR.activo = false; });
+    requestAnimationFrame(() => { document.documentElement.classList.remove('pTira'); PR.activo = false; if (!document.querySelector('header.top').classList.contains('compacto')) tituloEscribir(true); });   // y al terminar se escriben de nuevo
   }
   async function soltar() {
     if (PR.r >= UMB && !V.cargando) {
