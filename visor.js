@@ -6,7 +6,7 @@
 // (3.55.3) la página y visor.js deben ser de la misma versión: si el teléfono o el navegador guardó uno viejo (la copia
 // para abrir sin señal), se borra esa copia y se recarga una sola vez. Con versiones mezcladas faltaban el filtro de
 // ubicación y el clic en los grupos del mapa.
-const VERSION_JS = '3.57.0';
+const VERSION_JS = '3.57.2';
 (function () {
   const vi = document.documentElement.dataset.v;
   if (!vi || vi.indexOf('__') >= 0 || VERSION_JS.indexOf('__') >= 0 || vi === VERSION_JS) return;
@@ -1628,8 +1628,88 @@ function abrirFicha(id) {
   setTimeout(() => { if (e.histMto && e.histMto.length) cargarPdfJs(); }, 700);
 }
 
+// ------------------------------------------------------------------ (3.57.1) arrastrar hacia abajo para actualizar
+// Solo con el dedo y con la página arriba del todo. La página baja con resistencia sobre un fondo rojo (nunca blanco),
+// el logo de la barra sube al centro y, si se suelta pasado el punto, se queda arriba con ondas de luz mientras se
+// vuelven a leer los datos (ubicaciones, horómetros y estados); luego regresa en curva a su lugar.
+const PR = { activo: false, r: 0 };
+function prSup() { const d = document.createElement('div'); d.style.cssText = 'position:fixed;top:0;height:0;padding-top:env(safe-area-inset-top,0px);visibility:hidden'; document.body.appendChild(d); const v = d.offsetHeight || parseFloat(getComputedStyle(d).paddingTop) || 0; d.remove(); return v; }
+function iniciarTirar() {
+  const capa = document.createElement('div'); capa.id = 'pRef'; capa.setAttribute('aria-hidden', 'true');
+  capa.innerHTML = '<div class="pC"><div class="luz"></div><span class="g" style="--i:0"></span><span class="g" style="--i:1"></span><span class="g" style="--i:2"></span><span class="g" style="--i:3"></span></div><div class="pTxt"></div>';
+  const lg = document.createElement('div'); lg.id = 'pLogo'; lg.setAttribute('aria-hidden', 'true');
+  lg.innerHTML = '<i></i><i></i><i></i><img src="icono-512.png" alt="">';
+  const ond = document.createElement('div'); ond.id = 'pOndas'; ond.setAttribute('aria-hidden', 'true');
+  ond.innerHTML = '<div class="pC2"><b></b><b></b><b></b></div>';
+  document.documentElement.append(capa, ond, lg);
+  const UMB = 82, MAX = 165, res = d => MAX * (1 - Math.exp(-d / 140));
+  const ease = k => 1 - Math.pow(1 - k, 3), eio = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+  let sup = 0, casa = null, L = { x: 0, y: 0, s: 1 }, y0 = null, x0 = 0, tira = false, raf = 0;
+  const txt = capa.querySelector('.pTxt'), pc = capa.querySelector('.pC');
+  const arriba = r => { const k = Math.min(1, r / UMB), cy = Math.max(sup + 28, sup + (r - sup) / 2 - 6);
+    return { x: casa.x + (innerWidth / 2 - casa.w / 2 - casa.x) * eio(k), y: (casa.y + r) + (cy - casa.w / 2 - (casa.y + r)) * eio(k), s: 1 + .3 * k }; };
+  const ponLogo = () => { lg.style.transform = 'translate3d(' + L.x.toFixed(1) + 'px,' + L.y.toFixed(1) + 'px,0) scale(' + L.s.toFixed(3) + ')'; };
+  const pintar = (r, texto) => {
+    PR.r = r; document.body.style.transform = r > 0 ? 'translate3d(0,' + r.toFixed(1) + 'px,0)' : '';
+    capa.style.height = Math.max(0, r) + 'px';
+    const cx = L.x + casa.w / 2, cy = L.y + casa.w / 2; pc.style.transform = 'translate(' + cx.toFixed(1) + 'px,' + cy.toFixed(1) + 'px)';
+    txt.style.top = (cy + casa.w * L.s / 2 + 8) + 'px'; if (texto != null) txt.textContent = texto;
+    txt.style.opacity = r > 60 && txt.textContent && cy + casa.w * L.s / 2 + 26 < r ? 1 : 0;
+  };
+  const correr = (ms, fn) => new Promise(ok => { const t0 = performance.now(); cancelAnimationFrame(raf);
+    const paso = t => { const k = Math.min(1, (t - t0) / ms); fn(k); if (k < 1) raf = requestAnimationFrame(paso); else ok(); }; raf = requestAnimationFrame(paso); });
+  function empezar() {
+    const o = document.querySelector('header.top>.logoV'), b = o && o.getBoundingClientRect();
+    sup = prSup(); casa = b && b.width ? { x: b.left, y: b.top, w: b.width } : { x: 16, y: sup + 16, w: 46 };
+    lg.style.width = lg.style.height = casa.w + 'px'; L = { x: casa.x, y: casa.y, s: 1 }; ponLogo();
+    PR.activo = true; document.documentElement.classList.add('pTira'); lg.style.display = 'block';
+  }
+  async function volver(ms) {
+    const a = { ...L }, r0 = PR.r;
+    await correr(ms, k => { const q = ease(k), r = r0 * (1 - q), fx = casa.x, fy = casa.y + r, cx = (a.x + fx) / 2 + 40, cy = Math.min(a.y, fy) - 30, u = 1 - q;
+      L.x = u * u * a.x + 2 * u * q * cx + q * q * fx; L.y = u * u * a.y + 2 * u * q * cy + q * q * fy; L.s = a.s + (1 - a.s) * q; ponLogo(); pintar(r); });
+    document.body.style.transform = ''; capa.style.height = '0px'; lg.style.display = 'none'; txt.textContent = '';
+    requestAnimationFrame(() => { document.documentElement.classList.remove('pTira'); PR.activo = false; });
+  }
+  async function soltar() {
+    if (PR.r >= UMB && !V.cargando) {
+      const hold = Math.max(118, sup + 104), r1 = PR.r;
+      await correr(260, k => { const r = r1 + (hold - r1) * ease(k); L = arriba(r); ponLogo(); pintar(r, 'Actualizando ubicaciones…'); });
+      // (3.57.2) ondas de radar desde el centro del logo hasta casi el logo grande de la portada
+      const cx = L.x + casa.w / 2, cy = L.y + casa.w / 2, hl = document.querySelector('.logoMovil .aroLogo, .logoMovil img, .logoMovil');
+      const hr = hl && hl.getBoundingClientRect(), tope = hr && hr.height ? hr.top + hr.height * .15 : cy + innerHeight * .35;
+      const D = Math.min(1400, 2 * Math.max(150, tope - cy));
+      ond.style.setProperty('--D', D.toFixed(0) + 'px'); ond.querySelector('.pC2').style.transform = 'translate(' + cx.toFixed(1) + 'px,' + cy.toFixed(1) + 'px)';
+      ond.classList.add('on'); lg.classList.add('pulsa');
+      const t0 = Date.now(); PR.cargas = (PR.cargas || 0) + 1;
+      try { await cargar(true); } catch (e) { /* cargar ya avisa */ }
+      await new Promise(ok => setTimeout(ok, Math.max(0, 1800 - (Date.now() - t0))));
+      ond.classList.remove('on'); lg.classList.remove('pulsa');
+      await volver(560);
+    } else await volver(320);
+  }
+  const puede = ev => !PR.activo && !V.cargando && V.datos && window.scrollY <= 0 && ev.touches.length === 1 && !document.querySelector('dialog[open]')
+    && !ev.target.closest('#mapa,input,select,textarea,[data-sin-tirar]');
+  document.addEventListener('touchstart', ev => { y0 = puede(ev) ? ev.touches[0].clientY : null; x0 = y0 == null ? 0 : ev.touches[0].clientX; tira = false; }, { passive: true });
+  document.addEventListener('touchmove', ev => {
+    if (y0 == null) return;
+    const t = ev.touches[0], dy = t.clientY - y0, dx = t.clientX - x0;
+    if (!tira) {
+      if (dy < 8) { if (dy < -4 || Math.abs(dx) > 10) y0 = null; return; }
+      if (Math.abs(dx) > dy || window.scrollY > 0) { y0 = null; return; }
+      tira = true; y0 += 8; empezar();
+    }
+    ev.preventDefault();
+    const r = res(Math.max(0, t.clientY - y0)); L = arriba(r); ponLogo();
+    pintar(r, r >= UMB ? 'Suelte para actualizar las ubicaciones' : 'Arrastre para actualizar');
+  }, { passive: false });
+  const fin = () => { if (y0 != null && tira) { tira = false; soltar(); } y0 = null; };
+  document.addEventListener('touchend', fin); document.addEventListener('touchcancel', fin);
+}
+
 // ------------------------------------------------------------------ menú y eventos
 function enlazar() {
+  iniciarTirar();
   $('formClave').addEventListener('submit', entrarConClave);
   $('btnAct').onclick = () => cargar(true);
   // botones de la ficha (sin onclick en el HTML: la política de seguridad del visor no los permite)
