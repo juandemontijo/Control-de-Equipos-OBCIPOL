@@ -6,7 +6,7 @@
 // (3.55.3) la página y visor.js deben ser de la misma versión: si el teléfono o el navegador guardó uno viejo (la copia
 // para abrir sin señal), se borra esa copia y se recarga una sola vez. Con versiones mezcladas faltaban el filtro de
 // ubicación y el clic en los grupos del mapa.
-const VERSION_JS = '3.57.4';
+const VERSION_JS = '3.57.5';
 (function () {
   const vi = document.documentElement.dataset.v;
   if (!vi || vi.indexOf('__') >= 0 || VERSION_JS.indexOf('__') >= 0 || vi === VERSION_JS) return;
@@ -1925,6 +1925,8 @@ async function arrancar() {
     if (c !== compacto) {
       compacto = c;
       barra.classList.toggle('compacto', c);
+      document.documentElement.classList.toggle('capsula', c);
+      $('btnArriba').tabIndex = c ? 0 : -1;
       tituloEscribir(!c);   // (3.57.4) al bajar se borra el título y queda solo el logo; al volver arriba se escribe
       hq.setAttribute('aria-hidden', c ? 'false' : 'true');
       q2.tabIndex = c ? 0 : -1;
@@ -1949,6 +1951,8 @@ async function arrancar() {
   window.addEventListener('resize', vidrio, { passive: true });
   vidrio();
   medirEsp();
+  // (3.57.5) la flecha de la cápsula sube al principio de la página, suave
+  $('btnArriba').addEventListener('click', () => { if (document.activeElement === q2) q2.blur(); window.scrollTo({ top: 0, behavior: sinMov ? 'auto' : 'smooth' }); });
   // los dos buscadores son el mismo
   q2.addEventListener('input', () => { q.value = q2.value; pintar(); });
   q.addEventListener('input', () => { q2.value = q.value; });
