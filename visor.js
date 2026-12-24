@@ -6,7 +6,7 @@
 // (3.55.3) la página y visor.js deben ser de la misma versión: si el teléfono o el navegador guardó uno viejo (la copia
 // para abrir sin señal), se borra esa copia y se recarga una sola vez. Con versiones mezcladas faltaban el filtro de
 // ubicación y el clic en los grupos del mapa.
-const VERSION_JS = '3.57.7';
+const VERSION_JS = '3.57.8';
 (function () {
   const vi = document.documentElement.dataset.v;
   if (!vi || vi.indexOf('__') >= 0 || VERSION_JS.indexOf('__') >= 0 || vi === VERSION_JS) return;
@@ -119,7 +119,7 @@ async function leerCopia(nombre) {
 function mensaje(html, clase) { $('msg').innerHTML = html ? '<div class="aviso ' + (clase || '') + '">' + html + '</div>' : ''; }
 async function cargar(manual) {
   if (V.cargando) return;
-  V.cargando = true; $('btnAct').classList.add('girando');
+  V.cargando = true; $('btnAct').classList.add('girando'); if (manual) progIni();   // (3.57.8) la barra de progreso solo al actualizar a mano, no en la lectura automática
   // (3.57.3) sin línea de carga: la espera se ve en el efecto de bajar la página
   try {
     const sobre = await bajar('visor_flota.cifrado', !!manual);
@@ -164,7 +164,7 @@ async function cargar(manual) {
       if (!V.datos && !V.llave) pedirClave();
     } else { if (!V.datos && !V.llave) pedirClave(); mensaje(esc(e.message), e.sinDatos ? 'av' : 'err'); }
   } finally {
-    V.cargando = false; $('btnAct').classList.remove('girando');
+    V.cargando = false; $('btnAct').classList.remove('girando'); if (!PR.retiene) progFin();
     // la luz se ve al menos una pasada completa aunque los datos lleguen enseguida
   }
 }
@@ -1647,80 +1647,112 @@ function tituloEscribir(mostrar) {
   }
 }
 
+// ------------------------------------------------------------------ (3.57.8) barra de progreso bajo la barra
+// Avanza mientras se actualiza (con el gesto o con el botón), sin llegar al final hasta que terminan los datos.
+const PG = { t0: 0, raf: 0, on: false };
+function progIni() {
+  const p = $('prog'); if (!p || PG.on) return; const f = p.firstElementChild;
+  PG.on = true; PG.t0 = performance.now(); cancelAnimationFrame(PG.raf); clearTimeout(PG.fin);
+  f.style.transition = 'none'; f.style.width = '0%'; p.classList.add('si');
+  const paso = t => { if (!PG.on) return; const k = (t - PG.t0) / 1000; f.style.width = (90 * (1 - Math.exp(-k * 1.15))).toFixed(2) + '%'; PG.raf = requestAnimationFrame(paso); };
+  PG.raf = requestAnimationFrame(paso);
+}
+function progFin() {
+  const p = $('prog'); if (!p || !PG.on) return; const f = p.firstElementChild;
+  PG.on = false; cancelAnimationFrame(PG.raf);
+  f.style.transition = 'width .35s ease'; f.style.width = '100%';
+  PG.fin = setTimeout(() => { p.classList.remove('si'); PG.fin = setTimeout(() => { f.style.transition = 'none'; f.style.width = '0%'; }, 380); }, 380);
+}
+
 // ------------------------------------------------------------------ (3.57.1) arrastrar hacia abajo para actualizar
-// Solo con el dedo y con la página arriba del todo. La página baja con resistencia sobre un fondo rojo (nunca blanco),
-// el logo de la barra sube al centro y, si se suelta pasado el punto, se queda arriba con ondas de luz mientras se
-// vuelven a leer los datos (ubicaciones, horómetros y estados); luego regresa en curva a su lugar.
-const PR = { activo: false, r: 0 };
+// Solo con la página arriba del todo. (3.57.8, opción O2) la página baja con resistencia y su borde de arriba se curva
+// como goma; en el rojo aparece la rueda de carga de iOS en blanco. Al soltar pasado el punto se queda abierta con la
+// rueda girando, la barra de progreso y ondas de radar que salen del logo de la barra hacia toda la página.
+const PR = { activo: false, r: 0, retiene: false };
 function prSup() { const d = document.createElement('div'); d.style.cssText = 'position:fixed;top:0;height:0;padding-top:env(safe-area-inset-top,0px);visibility:hidden'; document.body.appendChild(d); const v = d.offsetHeight || parseFloat(getComputedStyle(d).paddingTop) || 0; d.remove(); return v; }
 function iniciarTirar() {
   const capa = document.createElement('div'); capa.id = 'pRef'; capa.setAttribute('aria-hidden', 'true');
-  capa.innerHTML = '<div class="pC"><div class="luz"></div><span class="g" style="--i:0"></span><span class="g" style="--i:1"></span><span class="g" style="--i:2"></span><span class="g" style="--i:3"></span></div><div class="pTxt"></div>';
-  const lg = document.createElement('div'); lg.id = 'pLogo'; lg.setAttribute('aria-hidden', 'true');
-  lg.innerHTML = '<i></i><i></i><i></i><img src="icono-512.png" alt="">';
-  // (3.57.4) ondas en dos capas sincronizadas: en el espacio rojo (encima de su fondo) y dentro de la página (detrás del contenido)
+  capa.innerHTML = '<div class="pSp">' + Array.from({ length: 12 }, (_, i) => '<b style="transform:rotate(' + i * 30 + 'deg);animation-delay:' + (i / 12 - 1).toFixed(3) + 's"></b>').join('') + '</div><div class="pTxt"></div>';
+  // ondas en dos capas al compás: en el rojo (encima de su fondo) y dentro de la página (detrás del contenido)
   const radR = document.createElement('div'); radR.className = 'pRad'; radR.innerHTML = '<b></b><b></b><b></b>';
   capa.insertBefore(radR, capa.querySelector('.pTxt'));
   const ondB = document.createElement('div'); ondB.id = 'pOndasB'; ondB.setAttribute('aria-hidden', 'true');
   const radB = document.createElement('div'); radB.className = 'pRad'; radB.innerHTML = '<b></b><b></b><b></b>'; ondB.append(radB);
   document.body.append(ondB);
-  document.documentElement.append(capa, lg);
-  const UMB = 82, MAX = 165, res = d => MAX * (1 - Math.exp(-d / 140));
+  document.documentElement.append(capa);
   const ease = k => 1 - Math.pow(1 - k, 3), eio = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
-  let sup = 0, casa = null, L = { x: 0, y: 0, s: 1 }, y0 = null, x0 = 0, tira = false, raf = 0;
-  const txt = capa.querySelector('.pTxt'), pc = capa.querySelector('.pC');
-  // (3.57.3) el logo primero sube al espacio rojo (sin cruzar el texto de la barra) y luego se desliza al centro
   const cl = v => Math.max(0, Math.min(1, v));
-  const arriba = r => { const p = cl((r - 10) / (UMB - 10)), py = ease(cl(p / .55)), px = eio(cl((p - .3) / .7)), cy = Math.max(sup + 28, sup + (r - sup) / 2 - 6);
-    return { x: casa.x + (innerWidth / 2 - casa.w / 2 - casa.x) * px, y: (casa.y + r) + (cy - casa.w / 2 - (casa.y + r)) * py, s: 1 + .3 * p }; };
-  const ponLogo = () => { lg.style.transform = 'translate3d(' + L.x.toFixed(1) + 'px,' + L.y.toFixed(1) + 'px,0) scale(' + L.s.toFixed(3) + ')'; };
-  const pintar = (r, texto) => {
-    PR.r = r; document.body.style.transform = r > 0 ? 'translate3d(0,' + r.toFixed(1) + 'px,0)' : '';
-    capa.style.height = Math.max(0, r) + 'px';
-    const cx = L.x + casa.w / 2, cy = L.y + casa.w / 2; pc.style.transform = 'translate(' + cx.toFixed(1) + 'px,' + cy.toFixed(1) + 'px)';
-    txt.style.top = (cy + casa.w * L.s / 2 + 8) + 'px'; if (texto != null) txt.textContent = texto;
-    txt.style.opacity = r > 60 && txt.textContent && cy + casa.w * L.s / 2 + 26 < r ? 1 : 0;
+  let sup = 0, UMB = 82, MAX = 165, aMax = 60, W = 0, onda = null, y0 = null, x0 = 0, tira = false, raf = 0, cargando = false;
+  const res = d => MAX * (1 - Math.exp(-d / 140));
+  const txt = capa.querySelector('.pTxt'), sp = capa.querySelector('.pSp'), rayas = [...sp.children];
+  const pintar = r => {
+    PR.r = r; const k = cl(r / UMB), a = Math.min(aMax, r * .42), s = 1 - .03 * k, x0c = W / 2 * (1 - s), x1c = W - x0c;
+    const b = document.body;
+    if (r > 0) {
+      b.style.transform = 'translate3d(0,' + r.toFixed(1) + 'px,0) scale(' + s.toFixed(4) + ',1)';
+      // el borde de arriba se curva: las esquinas se quedan atrás y el centro sigue al dedo
+      b.style.clipPath = 'path("M0 ' + a.toFixed(1) + ' Q' + (W / 2).toFixed(1) + ' ' + (-a * .9).toFixed(1) + ' ' + W.toFixed(1) + ' ' + a.toFixed(1) + ' L' + W.toFixed(1) + ' 99999 L0 99999 Z")';
+    } else { b.style.transform = ''; b.style.clipPath = ''; }
+    // el rojo llena justo el hueco, con la misma curva
+    const h = r + a + 1;
+    capa.style.height = Math.max(0, h).toFixed(1) + 'px';
+    capa.style.clipPath = r > 0 ? 'path("M0 0 L' + W.toFixed(1) + ' 0 L' + W.toFixed(1) + ' ' + h.toFixed(1) + ' L' + x1c.toFixed(1) + ' ' + h.toFixed(1) + ' Q' + (W / 2).toFixed(1) + ' ' + (r + 1 - a * .9).toFixed(1) + ' ' + x0c.toFixed(1) + ' ' + h.toFixed(1) + ' L0 ' + h.toFixed(1) + ' Z")' : '';
+    // rueda de carga en el centro del hueco: las rayitas aparecen una por una al arrastrar
+    const cy = Math.max(sup + 24, sup + (r - sup) / 2 + 2);
+    sp.style.top = cy.toFixed(1) + 'px'; sp.style.opacity = cl((r - sup - 6) / 28).toFixed(3);
+    sp.style.transform = 'scale(' + (.8 + .2 * k).toFixed(3) + ')';
+    if (!cargando) rayas.forEach((x, i) => { x.style.opacity = k * 12 > i ? 1 : 0; });
+    txt.style.top = (cy + 30) + 'px'; txt.textContent = !cargando && r >= UMB ? 'Suelte para actualizar' : '';
+    txt.style.opacity = txt.textContent && cy + 46 < r ? 1 : 0;
+    // las ondas siguen al logo de la barra (en la página, que se angosta): la capa del rojo se deforma igual
+    if (onda) radR.style.transform = 'translate(' + (W / 2 + (onda.x - W / 2) * s).toFixed(1) + 'px,' + (onda.y + r).toFixed(1) + 'px) scale(' + s.toFixed(4) + ',1)';
   };
   const correr = (ms, fn) => new Promise(ok => { const t0 = performance.now(); cancelAnimationFrame(raf);
     const paso = t => { const k = Math.min(1, (t - t0) / ms); fn(k); if (k < 1) raf = requestAnimationFrame(paso); else ok(); }; raf = requestAnimationFrame(paso); });
   function empezar() {
-    const o = document.querySelector('header.top>.logoV'), b = o && o.getBoundingClientRect();
-    sup = prSup(); casa = b && b.width ? { x: b.left, y: b.top, w: b.width } : { x: 16, y: sup + 16, w: 46 };
-    lg.style.width = lg.style.height = casa.w + 'px'; L = { x: casa.x, y: casa.y, s: 1 }; ponLogo();
-    PR.activo = true; document.documentElement.classList.add('pTira'); lg.style.display = 'block';
+    sup = prSup(); W = document.documentElement.clientWidth || innerWidth;
+    UMB = Math.max(82, sup + 64); MAX = Math.max(165, sup + 128);
+    const o = document.querySelector('header.top>.logoV'), bl = o && o.getBoundingClientRect();
+    // la curva nunca corta el logo de la barra
+    aMax = Math.max(26, Math.min(70, ((bl && bl.width ? bl.top : sup + 24) - 4) / .7));
+    document.body.style.transformOrigin = '50% 0';
+    PR.activo = true; document.documentElement.classList.add('pTira');
     tituloEscribir(false);   // (3.57.6) al bajar la página para actualizar se borran «Control de equipos» y la línea de lectura
   }
   async function volver(ms) {
-    const a = { ...L }, r0 = PR.r;
-    await correr(ms, k => { const q = eio(k), r = r0 * (1 - ease(k)), fx = casa.x, fy = casa.y + r, cx = (a.x + fx) / 2 + 40, cy = Math.min(a.y, fy) - 30, u = 1 - q;
-      L.x = u * u * a.x + 2 * u * q * cx + q * q * fx; L.y = u * u * a.y + 2 * u * q * cy + q * q * fy; L.s = a.s + (1 - a.s) * q; ponLogo(); pintar(r); });
-    document.body.style.transform = ''; capa.style.height = '0px'; lg.style.display = 'none'; txt.textContent = '';
+    const r0 = PR.r;
+    await correr(ms, k => pintar(r0 * (1 - eio(k))));
+    pintar(0); capa.style.height = '0px'; capa.style.clipPath = ''; document.body.style.transformOrigin = ''; txt.textContent = '';
     requestAnimationFrame(() => { document.documentElement.classList.remove('pTira'); PR.activo = false; if (!document.querySelector('header.top').classList.contains('compacto')) tituloEscribir(true); });   // y al terminar se escriben de nuevo
   }
   async function soltar() {
     if (PR.r >= UMB && !V.cargando) {
-      const hold = Math.max(118, sup + 104), r1 = PR.r;
-      await correr(420, k => { const r = r1 + (hold - r1) * eio(k); L = arriba(r); ponLogo(); pintar(r, 'Actualizando ubicaciones…'); });
-      // (3.57.2) ondas de radar desde el centro del logo hasta casi el logo grande de la portada
-      const cx = L.x + casa.w / 2, cy = L.y + casa.w / 2, hl = document.querySelector('.logoMovil .aroLogo, .logoMovil img, .logoMovil');
-      const hr = hl && hl.getBoundingClientRect(), tope = hr && hr.height ? hr.top + hr.height * .3 : cy + innerHeight * .35;
-      const D = Math.min(1400, 2 * Math.max(150, tope - cy)), rr = PR.r;
+      const hold = Math.max(118, sup + 96), r1 = PR.r;
+      await correr(380, k => pintar(r1 + (hold - r1) * eio(k)));
+      cargando = true; capa.classList.add('carga'); rayas.forEach(x => { x.style.opacity = ''; }); pintar(PR.r);
+      // ondas de radar desde el centro del logo de la barra, de óvalo a círculo, hasta cubrir toda la página
+      const o = document.querySelector('header.top>.logoV'), bl = o.getBoundingClientRect(), s = 1 - .03 * cl(PR.r / UMB);
+      const cx = bl.left + bl.width / 2, cy = bl.top + bl.height / 2;
+      onda = { x: W / 2 + (cx - W / 2) / s, y: cy - PR.r };   // en las medidas de la página
+      const D = Math.min(2600, 2 * Math.hypot(Math.max(cx, W - cx), innerHeight - cy) + 40);
       [radR, radB].forEach(x => { x.style.setProperty('--D', D.toFixed(0) + 'px'); x.classList.remove('on', 'saliendo'); });
-      radR.style.transform = 'translate(' + cx.toFixed(1) + 'px,' + cy.toFixed(1) + 'px)';
-      radB.style.transform = 'translate(' + cx.toFixed(1) + 'px,' + (cy - rr).toFixed(1) + 'px)';   // la página está corrida rr hacia abajo
-      ondB.classList.add('on'); void radB.offsetWidth;
-      radR.classList.add('on'); radB.classList.add('on'); lg.classList.add('pulsa');   // el mismo cuadro: las dos capas van al compás
+      radB.style.transform = 'translate(' + onda.x.toFixed(1) + 'px,' + onda.y.toFixed(1) + 'px)';
+      pintar(PR.r); ondB.classList.add('on'); void radB.offsetWidth;
+      radR.classList.add('on'); radB.classList.add('on');   // el mismo cuadro: las dos capas van al compás
       const t0 = Date.now(); PR.cargas = (PR.cargas || 0) + 1;
-      // (3.57.4) si se toca la pantalla o se desplaza mientras se actualiza, el efecto se recoge enseguida (la barra no se
-      // pierde ni el logo queda flotando) y la actualización termina por debajo
+      // (3.57.4) si se toca la pantalla o se desplaza mientras se actualiza, el efecto se recoge enseguida
       let corta = null; const cortado = new Promise(ok => { corta = ok; }); PR.cortar = corta;
+      PR.retiene = true; progIni();
       const carga = cargar(true).catch(() => { /* cargar ya avisa */ });
       const rapido = await Promise.race([carga.then(() => new Promise(ok => setTimeout(ok, Math.max(0, 2300 - (Date.now() - t0))))).then(() => false), cortado.then(() => true)]);
       PR.cortar = null;
-      radR.classList.add('saliendo'); radB.classList.add('saliendo'); lg.classList.remove('pulsa');   // se apagan suave mientras el logo vuelve
-      setTimeout(() => { [radR, radB].forEach(x => x.classList.remove('on', 'saliendo')); ondB.classList.remove('on'); }, rapido ? 300 : 650);
-      await volver(rapido ? 340 : 720);
-    } else await volver(380);
+      carga.then(() => { PR.retiene = false; progFin(); });   // la barra de progreso se llena cuando terminan los datos
+      if (!rapido) { PR.retiene = false; progFin(); }
+      radR.classList.add('saliendo'); radB.classList.add('saliendo');   // se apagan suave mientras la página sube
+      setTimeout(() => { [radR, radB].forEach(x => x.classList.remove('on', 'saliendo')); ondB.classList.remove('on'); onda = null; }, rapido ? 300 : 650);
+      cargando = false; capa.classList.remove('carga');
+      await volver(rapido ? 340 : 600);
+    } else await volver(360);
   }
   const cortar = () => { if (PR.cortar) PR.cortar(); };
   addEventListener('wheel', cortar, { passive: true }); addEventListener('keydown', cortar);
@@ -1739,12 +1771,11 @@ function iniciarTirar() {
       tira = true; y0 += 8; empezar();
     }
     ev.preventDefault();
-    const r = res(Math.max(0, t.clientY - y0)); L = arriba(r); ponLogo();
-    pintar(r, r >= UMB ? 'Suelte para actualizar las ubicaciones' : 'Arrastre para actualizar');
+    pintar(res(Math.max(0, t.clientY - y0)));
   }, { passive: false });
   const fin = () => { if (y0 != null && tira) { tira = false; soltar(); } y0 = null; };
   document.addEventListener('touchend', fin); document.addEventListener('touchcancel', fin);
-  // (3.57.3) en el computador, arrastrando con el ratón (ya no hay botón de actualizar)
+  // (3.57.3) en el computador, también arrastrando con el ratón
   let ratonMovio = false;
   document.addEventListener('mousedown', ev => {
     if (PR.activo) cortar();
@@ -1755,8 +1786,7 @@ function iniciarTirar() {
       const dy = e.clientY - y00, dx = e.clientX - x00;
       if (!tr) { if (dy < 8) { if (dy < -4 || Math.abs(dx) > 10) quitar(); return; } if (Math.abs(dx) > dy) { quitar(); return; } tr = true; ratonMovio = true; empezar(); }
       e.preventDefault();
-      const r = res(Math.max(0, dy - 8)); L = arriba(r); ponLogo();
-      pintar(r, r >= UMB ? 'Suelte para actualizar las ubicaciones' : 'Arrastre para actualizar');
+      pintar(res(Math.max(0, dy - 8)));
     };
     const soltarR = () => { quitar(); if (tr) soltar(); };
     const quitar = () => { document.removeEventListener('mousemove', mover); document.removeEventListener('mouseup', soltarR); };

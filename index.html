@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es" data-v="3.57.7">
+<html lang="es" data-v="3.57.8">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -106,22 +106,24 @@ header.top .tit{min-width:0}
    movía y la barra iba y volvía). Logo y título por un lado, flecha y buscador por otro, en las mismas casillas: al
    bajar se cruzan con un fundido lento (solo opacidad y transform), sin rearmar la barra. Más abajo de la hora y con
    vidrio rojo translúcido al estilo iOS. */
-header.top{display:grid;grid-template-columns:46px minmax(0,1fr) 46px;grid-template-areas:"izq centro der";column-gap:12px;align-items:center;
+header.top{display:grid;grid-template-columns:46px minmax(0,1fr) 46px 46px;grid-template-areas:"izq centro act der";column-gap:10px;align-items:center;
   padding:calc(var(--sup) + 24px) 14px 16px}
 header.top>.logoV,header.top>.arriba{grid-area:izq}
 header.top>.tit,header.top>.hq{grid-area:centro}
 header.top>#btnMenu{grid-area:der;justify-self:end}
-header.top>#btnAct,header.top>.linea{display:none!important}
+header.top>.linea{display:none!important}
+header.top>#btnAct{grid-area:act}
+@media (min-width:900px){html header.top>.hq{padding-left:56px}}/* el buscador sigue centrado en la pantalla aunque a la derecha haya dos botones */
 header.top>.logoV,header.top>.tit,header.top>.arriba,header.top>.hq{transition:opacity .6s cubic-bezier(.22,.61,.36,1),transform .7s cubic-bezier(.22,.61,.36,1);will-change:opacity,transform}
 header.top>.arriba{width:46px;height:46px;padding:0;margin:0;border-radius:50%;opacity:0;transform:translateY(12px) scale(.7) rotate(-90deg);pointer-events:none;overflow:visible}
 header.top>.hq{flex:none;max-height:none;padding:0;margin:0;overflow:visible;opacity:0;transform:translateY(14px) scale(.97);pointer-events:none}
 header.top.compacto>.logoV{opacity:0;transform:translateY(-12px) scale(.6);pointer-events:none}
 header.top.compacto>.tit{opacity:0;transform:translateY(-14px);pointer-events:none}
 header.top.compacto>.arriba,header.top.compacto>.hq{opacity:1;transform:none;pointer-events:auto}
-header.top>.arriba,header.top>#btnMenu{width:46px;height:46px;color:#fff;background:rgba(255,255,255,.16);-webkit-backdrop-filter:blur(10px) saturate(160%);backdrop-filter:blur(10px) saturate(160%);
+header.top>.arriba,header.top>#btnAct,header.top>#btnMenu{width:46px;height:46px;color:#fff;background:rgba(255,255,255,.16);-webkit-backdrop-filter:blur(10px) saturate(160%);backdrop-filter:blur(10px) saturate(160%);
   border:1px solid rgba(255,255,255,.58);box-shadow:inset 0 1px 1px rgba(255,255,255,.55),inset 0 -1px 1px rgba(255,255,255,.12),0 4px 12px rgba(120,30,10,.16)}
-header.top>.arriba svg,header.top>#btnMenu svg{width:24px;height:24px}
-header.top>.arriba:active,header.top>#btnMenu:active{transform:scale(.88)}
+header.top>.arriba svg,header.top>#btnAct svg,header.top>#btnMenu svg{width:24px;height:24px}
+header.top>.arriba:active,header.top>#btnAct:active,header.top>#btnMenu:active{transform:scale(.88)}
 header.top .hq input{height:46px;max-width:760px;margin:0 auto;background-color:rgba(255,255,255,.94);background-size:19px 19px;background-position:14px 50%;padding:0 12px 0 42px;font-size:16px;
   box-shadow:inset 0 1px 1px rgba(255,255,255,.9),0 4px 14px rgba(90,20,5,.16)}
 header.top .hq input:focus{box-shadow:inset 0 0 0 2px rgba(224,48,10,.35)}
@@ -560,7 +562,6 @@ html.busOn .mRegBar,html.busOn .mRutaBar{top:64px}
    nacen ovaladas y terminan en círculo, con una luz que aclara el rojo detrás del logo */
 html,body{overscroll-behavior-y:none}
 html.pTira body{transition:none!important}
-html.pTira header.top>.logoV{visibility:hidden}
 #pRef{position:fixed;left:0;right:0;top:0;height:0;overflow:hidden;z-index:58;pointer-events:none;background:linear-gradient(180deg,#b81f02,#d63a1a 70%,#e0300a);contain:strict}
 #pRef .pC{position:absolute;left:0;top:0;width:0;height:0}
 #pRef .luz{position:absolute;left:-160px;top:-160px;width:320px;height:320px;border-radius:50%;background:radial-gradient(circle,rgba(255,200,170,.55),rgba(255,160,120,.25) 40%,rgba(255,120,80,0) 70%);opacity:0}
@@ -589,7 +590,7 @@ html.pTira header.top>.logoV{visibility:hidden}
 html.pTira #pOndasB.on{display:block}
 @media (prefers-reduced-motion:reduce){.pRad.on b{animation:none}}
 /* (3.57.3) sin botón de actualizar ni línea de carga: se actualiza al bajar la página */
-#btnAct,.logoMovil .lineaLogo,header.top .linea{display:none!important}
+.logoMovil .lineaLogo,header.top .linea{display:none!important}
 /* (3.57.4) título con máquina de escribir: al bajar queda solo el logo; al volver arriba se escribe con un cursor */
 header.top .tit .car{display:inline-block;width:2px;height:.95em;margin-left:2px;vertical-align:-.1em;background:#fff;opacity:0;border-radius:1px}
 header.top.esc .tit .car{opacity:1;animation:cursorV .8s steps(2) infinite}
@@ -599,6 +600,21 @@ header.top.sinTit .tit small,header.top.esc .tit small{opacity:0;transform:trans
 header.top.sinTit .tit{pointer-events:none}
 html.pTira body{will-change:transform}
 @media (prefers-reduced-motion:reduce){#pRef.onda .g,#pRef.onda .luz,#pLogo.pulsa i,#pOndas.on b{animation:none}}
+/* (3.57.8) opción O2: al bajar, el borde de arriba de la página se curva como goma (el centro sigue al dedo y las esquinas
+   se quedan atrás) y se angosta un poco; en el rojo aparece la rueda de rayitas de iOS en blanco. Vuelve el botón de
+   actualizar, y mientras se actualiza (con el gesto o con el botón) avanza una barra de progreso blanca bajo la barra.
+   Las ondas de radar salen del logo de la barra, de óvalo a círculo, y se expanden por toda la página. */
+html.pTira{background:linear-gradient(180deg,#d63a1a 0,#e4593b 35vh,#f8c6b8 60vh,var(--fondo) 85vh) no-repeat,var(--fondo)}
+#pRef .pSp{position:absolute;left:50%;top:0;width:0;height:0;opacity:0;color:#fff}
+#pRef .pSp b{position:absolute;left:0;top:0;width:3.6px;height:10px;margin:-21px 0 0 -1.8px;border-radius:3px;transform-origin:50% 21px;background:currentColor;opacity:0;box-shadow:0 0 3px rgba(120,20,0,.25)}
+#pRef.carga .pSp b{animation:pSpk 1s steps(12) infinite}
+@keyframes pSpk{0%{opacity:1}100%{opacity:.22}}
+header.top>.prog{position:absolute;left:16px;right:16px;bottom:0;height:3.5px;border-radius:3px;overflow:hidden;background:rgba(255,255,255,.2);opacity:0;pointer-events:none;transition:opacity .35s ease}
+header.top>.prog.si{opacity:1}
+header.top>.prog>i{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:3px;background:#fff;box-shadow:0 0 8px rgba(255,255,255,.9)}
+header.top>.prog>i::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,235,225,.95),rgba(255,255,255,0)) no-repeat;background-size:40% 100%;animation:progCorre 1.1s linear infinite}
+@keyframes progCorre{from{background-position:-40% 0}to{background-position:140% 0}}
+@media (prefers-reduced-motion:reduce){#pRef.carga .pSp b,header.top>.prog>i::after{animation:none}}
 .il-c{fill:var(--c1,#F6B400)}
 .il-cst{stroke:var(--c1,#F6B400);fill:none;stroke-linecap:round;stroke-linejoin:round}
 .il-cs{fill:#000;fill-opacity:.17}
@@ -625,12 +641,13 @@ html.pTira body{will-change:transform}
   <button class="ic oculto" id="btnAct" aria-label="Actualizar" title="Actualizar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
   <button class="ic oculto" id="btnMenu" aria-label="Menú" title="Menú"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="18.5" cy="12" r="1.9"/></svg></button>
   <i class="linea" aria-hidden="true"></i>
+  <i class="prog" id="prog" aria-hidden="true"><i></i></i>
   <div class="hq" aria-hidden="true"><input id="q2" type="search" placeholder="Buscar placa o marca…" autocomplete="off" aria-label="Buscar" tabindex="-1"></div>
 </header>
 <div class="barraEsp" aria-hidden="true"></div>
 <div class="menu oculto" id="menu" role="menu">
   <button id="mOlvidar" role="menuitem">Olvidar la clave en este equipo</button>
-  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.57.7 · solo lectura · datos cifrados</div>
+  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.57.8 · solo lectura · datos cifrados</div>
 </div>
 <main>
   <div id="msg"></div>
