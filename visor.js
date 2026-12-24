@@ -6,7 +6,7 @@
 // (3.55.3) la página y visor.js deben ser de la misma versión: si el teléfono o el navegador guardó uno viejo (la copia
 // para abrir sin señal), se borra esa copia y se recarga una sola vez. Con versiones mezcladas faltaban el filtro de
 // ubicación y el clic en los grupos del mapa.
-const VERSION_JS = '3.57.6';
+const VERSION_JS = '3.57.7';
 (function () {
   const vi = document.documentElement.dataset.v;
   if (!vi || vi.indexOf('__') >= 0 || VERSION_JS.indexOf('__') >= 0 || vi === VERSION_JS) return;
@@ -1907,8 +1907,8 @@ async function arrancar() {
     if (!$('vDatos').classList.contains('oculto')) {
       // el borde de abajo del buscador de la página, medido sin la barra (con margen para que no titile)
       const fondoQ = q.getBoundingClientRect().bottom + y;
-      const alto = barra.offsetHeight - (compacto ? hq.offsetHeight + 10 : 0);
-      c = compacto ? y > fondoQ - alto - 24 : y > fondoQ - alto;
+      const alto = barra.offsetHeight;   // (3.57.7) la barra ya no cambia de alto: el punto de cambio no se mueve
+      c = compacto ? y > fondoQ - alto - 40 : y > fondoQ - alto;
     }
     if (document.activeElement === q2) c = true; // mientras se escribe arriba, no se esconde
     // el logo de OBCIPOL se achica y se desvanece a medida que se baja; (3.47.8) en un recorrido más largo y suavizado
@@ -1926,7 +1926,6 @@ async function arrancar() {
     if (c !== compacto) {
       compacto = c;
       barra.classList.toggle('compacto', c);
-      document.documentElement.classList.toggle('capsula', c);
       $('btnArriba').tabIndex = c ? 0 : -1;
       tituloEscribir(!c);   // (3.57.4) al bajar se borra el título y queda solo el logo; al volver arriba se escribe
       hq.setAttribute('aria-hidden', c ? 'false' : 'true');
