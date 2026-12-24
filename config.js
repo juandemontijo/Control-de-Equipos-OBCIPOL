@@ -4,5 +4,6 @@ window.VISOR_CFG = {
   "rama": "datos-visor",
   "datos": "https://raw.githubusercontent.com/juandemontijo/Control-de-Equipos-OBCIPOL/",
   "api": "https://api.github.com",
-  "programa": "3.57.9"
+  "programa": "3.57.9",
+  "google": "AIzaSyC_CQAAIdW3oYcWvgZ5o8DdJNSIwy70kdE"
 };
