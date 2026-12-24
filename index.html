@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es" data-v="3.57.3">
+<html lang="es" data-v="3.57.4">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -557,17 +557,28 @@ html.pTira header.top>.logoV{visibility:hidden}
 #pLogo i{position:absolute;left:50%;top:50%;width:72px;height:72px;margin:-36px 0 0 -36px;border-radius:50%;border:2px solid rgba(255,255,255,.95);opacity:0}
 #pLogo.pulsa i{animation:pLogoOnda 1.25s ease-out infinite}#pLogo.pulsa i:nth-child(2){animation-delay:.42s}#pLogo.pulsa i:nth-child(3){animation-delay:.84s}
 @keyframes pLogoOnda{0%{transform:scale(.04);opacity:1}45%{transform:scale(.86,.34);opacity:.9}100%{transform:scale(1.25);opacity:0}}
-/* (3.57.3) ondas de radar: salen del centro del logo como un óvalo y se abren en círculo hasta casi el logo grande de la
-   portada; al cruzar la barra se desvanecen (máscara) para no taparla, y al terminar se apagan suave */
-#pOndas{position:fixed;inset:0;z-index:60;pointer-events:none;overflow:hidden;display:none;opacity:1;transition:opacity .6s ease}
-#pOndas.on{display:block}#pOndas.saliendo{opacity:0}
-#pOndas .pC2{position:absolute;left:0;top:0;width:0;height:0}
-#pOndas b{position:absolute;left:0;top:0;width:var(--D,420px);height:var(--D,420px);margin:calc(var(--D,420px) / -2) 0 0 calc(var(--D,420px) / -2);border-radius:50%;border:2px solid rgba(255,255,255,.95);box-shadow:0 0 0 1.5px rgba(200,45,15,.38),0 0 16px 3px rgba(214,58,26,.28),inset 0 0 12px 2px rgba(255,255,255,.35);opacity:0;will-change:transform,opacity;backface-visibility:hidden}
-#pOndas.on b{animation:pRadar 3s cubic-bezier(.25,.55,.35,1) infinite}
-#pOndas.on b:nth-child(2){animation-delay:1s}#pOndas.on b:nth-child(3){animation-delay:2s}
+/* (3.57.4) ondas de radar sin máscara (la máscara hacía que el iPhone redibujara toda la pantalla en cada cuadro y las
+   ondas se veían entrecortadas). Dos capas con la misma animación al mismo tiempo: una en el espacio rojo y otra dentro de
+   la página, detrás del texto de la barra, los logos y las tarjetas; así la onda nunca tapa la barra ni se corta */
+.pRad{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;opacity:1;transition:opacity .6s ease}
+.pRad.saliendo{opacity:0}
+.pRad b{position:absolute;left:0;top:0;width:var(--D,420px);height:var(--D,420px);margin:calc(var(--D,420px) / -2) 0 0 calc(var(--D,420px) / -2);border-radius:50%;border:2px solid rgba(255,255,255,.95);box-shadow:0 0 6px 1px rgba(255,255,255,.4);opacity:0;transform:scale(.06,.02);will-change:transform,opacity;backface-visibility:hidden}
+#pOndasB .pRad b{border-color:rgba(255,255,255,.9);box-shadow:0 0 0 1px rgba(200,45,15,.3),0 0 6px 1px rgba(214,58,26,.22)}
+.pRad.on b{animation:pRadar 3s cubic-bezier(.25,.55,.35,1) infinite}
+.pRad.on b:nth-child(2){animation-delay:1s}.pRad.on b:nth-child(3){animation-delay:2s}
 @keyframes pRadar{0%{transform:scale(.06,.02);opacity:0}7%{opacity:1}40%{transform:scale(.45,.3);opacity:.95}75%{transform:scale(.8,.72);opacity:.75}100%{transform:scale(1);opacity:0}}
+#pOndasB{position:fixed;left:0;top:0;width:100%;height:100%;z-index:-1;pointer-events:none;overflow:hidden;display:none;contain:strict}
+html.pTira #pOndasB.on{display:block}
+@media (prefers-reduced-motion:reduce){.pRad.on b{animation:none}}
 /* (3.57.3) sin botón de actualizar ni línea de carga: se actualiza al bajar la página */
 #btnAct,.logoMovil .lineaLogo,header.top .linea{display:none!important}
+/* (3.57.4) título con máquina de escribir: al bajar queda solo el logo; al volver arriba se escribe con un cursor */
+header.top .tit .car{display:inline-block;width:2px;height:.95em;margin-left:2px;vertical-align:-.1em;background:#fff;opacity:0;border-radius:1px}
+header.top.esc .tit .car{opacity:1;animation:cursorV .8s steps(2) infinite}
+@keyframes cursorV{50%{opacity:0}}
+header.top .tit small{transition:opacity .35s ease,transform .35s ease}
+header.top.sinTit .tit small,header.top.esc .tit small{opacity:0;transform:translateY(-4px)}
+header.top.sinTit .tit{pointer-events:none}
 html.pTira body{will-change:transform}
 @media (prefers-reduced-motion:reduce){#pRef.onda .g,#pRef.onda .luz,#pLogo.pulsa i,#pOndas.on b{animation:none}}
 .il-c{fill:var(--c1,#F6B400)}
@@ -600,7 +611,7 @@ html.pTira body{will-change:transform}
 <div class="barraEsp" aria-hidden="true"></div>
 <div class="menu oculto" id="menu" role="menu">
   <button id="mOlvidar" role="menuitem">Olvidar la clave en este equipo</button>
-  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.57.3 · solo lectura · datos cifrados</div>
+  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.57.4 · solo lectura · datos cifrados</div>
 </div>
 <main>
   <div id="msg"></div>

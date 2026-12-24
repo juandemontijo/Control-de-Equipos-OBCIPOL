@@ -6,7 +6,7 @@
 // (3.55.3) la página y visor.js deben ser de la misma versión: si el teléfono o el navegador guardó uno viejo (la copia
 // para abrir sin señal), se borra esa copia y se recarga una sola vez. Con versiones mezcladas faltaban el filtro de
 // ubicación y el clic en los grupos del mapa.
-const VERSION_JS = '3.57.3';
+const VERSION_JS = '3.57.4';
 (function () {
   const vi = document.documentElement.dataset.v;
   if (!vi || vi.indexOf('__') >= 0 || VERSION_JS.indexOf('__') >= 0 || vi === VERSION_JS) return;
@@ -1624,6 +1624,29 @@ function abrirFicha(id) {
   setTimeout(() => { if (e.histMto && e.histMto.length) cargarPdfJs(); }, 700);
 }
 
+// ------------------------------------------------------------------ (3.57.4) título de la barra con máquina de escribir
+// Al desplazar la lista hacia arriba, «Control de equipos» se borra de derecha a izquierda y la línea de lectura se
+// desvanece: queda solo el logo. Al volver arriba del todo, el título se escribe letra por letra con un cursor y después
+// aparece la línea de lectura.
+const TIT = { t: 0, txt: 'Control de equipos' };
+function tituloEscribir(mostrar) {
+  const b = document.querySelector('header.top .tit b'), h = document.querySelector('header.top'); if (!b || !h) return;
+  let tx = b.querySelector('.tx');
+  if (!tx) { b.innerHTML = '<span class="tx"></span><span class="car" aria-hidden="true"></span>'; tx = b.querySelector('.tx'); tx.textContent = TIT.txt; b.setAttribute('aria-label', TIT.txt); }
+  clearInterval(TIT.t);
+  const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!mostrar) {
+    h.classList.add('sinTit'); h.classList.remove('esc');
+    if (quieto) { tx.textContent = ''; return; }
+    let n = tx.textContent.length;
+    TIT.t = setInterval(() => { n = Math.max(0, n - 2); tx.textContent = TIT.txt.slice(0, n); if (!n) clearInterval(TIT.t); }, 16);
+  } else {
+    if (quieto) { tx.textContent = TIT.txt; h.classList.remove('sinTit', 'esc'); return; }
+    let n = tx.textContent.length; h.classList.add('esc'); h.classList.remove('sinTit');
+    TIT.t = setInterval(() => { n++; tx.textContent = TIT.txt.slice(0, n); if (n >= TIT.txt.length) { clearInterval(TIT.t); setTimeout(() => { if (tx.textContent === TIT.txt) h.classList.remove('esc'); }, 450); } }, 38);
+  }
+}
+
 // ------------------------------------------------------------------ (3.57.1) arrastrar hacia abajo para actualizar
 // Solo con el dedo y con la página arriba del todo. La página baja con resistencia sobre un fondo rojo (nunca blanco),
 // el logo de la barra sube al centro y, si se suelta pasado el punto, se queda arriba con ondas de luz mientras se
@@ -1635,9 +1658,13 @@ function iniciarTirar() {
   capa.innerHTML = '<div class="pC"><div class="luz"></div><span class="g" style="--i:0"></span><span class="g" style="--i:1"></span><span class="g" style="--i:2"></span><span class="g" style="--i:3"></span></div><div class="pTxt"></div>';
   const lg = document.createElement('div'); lg.id = 'pLogo'; lg.setAttribute('aria-hidden', 'true');
   lg.innerHTML = '<i></i><i></i><i></i><img src="icono-512.png" alt="">';
-  const ond = document.createElement('div'); ond.id = 'pOndas'; ond.setAttribute('aria-hidden', 'true');
-  ond.innerHTML = '<div class="pC2"><b></b><b></b><b></b></div>';
-  document.documentElement.append(capa, ond, lg);
+  // (3.57.4) ondas en dos capas sincronizadas: en el espacio rojo (encima de su fondo) y dentro de la página (detrás del contenido)
+  const radR = document.createElement('div'); radR.className = 'pRad'; radR.innerHTML = '<b></b><b></b><b></b>';
+  capa.insertBefore(radR, capa.querySelector('.pTxt'));
+  const ondB = document.createElement('div'); ondB.id = 'pOndasB'; ondB.setAttribute('aria-hidden', 'true');
+  const radB = document.createElement('div'); radB.className = 'pRad'; radB.innerHTML = '<b></b><b></b><b></b>'; ondB.append(radB);
+  document.body.append(ondB);
+  document.documentElement.append(capa, lg);
   const UMB = 82, MAX = 165, res = d => MAX * (1 - Math.exp(-d / 140));
   const ease = k => 1 - Math.pow(1 - k, 3), eio = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
   let sup = 0, casa = null, L = { x: 0, y: 0, s: 1 }, y0 = null, x0 = 0, tira = false, raf = 0;
@@ -1647,11 +1674,7 @@ function iniciarTirar() {
   const arriba = r => { const p = cl((r - 10) / (UMB - 10)), py = ease(cl(p / .55)), px = eio(cl((p - .3) / .7)), cy = Math.max(sup + 28, sup + (r - sup) / 2 - 6);
     return { x: casa.x + (innerWidth / 2 - casa.w / 2 - casa.x) * px, y: (casa.y + r) + (cy - casa.w / 2 - (casa.y + r)) * py, s: 1 + .3 * p }; };
   const ponLogo = () => { lg.style.transform = 'translate3d(' + L.x.toFixed(1) + 'px,' + L.y.toFixed(1) + 'px,0) scale(' + L.s.toFixed(3) + ')'; };
-  let banda = null;   // la barra, medida desde la página: las ondas se desvanecen al cruzarla y la siguen al moverse
-  const mascara = r => { if (!banda) return; const a = Math.max(0, banda[0] + r), b = banda[1] + r;
-    ond.style.webkitMaskImage = ond.style.maskImage = 'linear-gradient(to bottom,#000 0,#000 ' + (a - 8).toFixed(0) + 'px,transparent ' + (a + 6).toFixed(0) + 'px,transparent ' + (b - 4).toFixed(0) + 'px,#000 ' + (b + 18).toFixed(0) + 'px,#000 100%)'; };
   const pintar = (r, texto) => {
-    if (banda) mascara(r);
     PR.r = r; document.body.style.transform = r > 0 ? 'translate3d(0,' + r.toFixed(1) + 'px,0)' : '';
     capa.style.height = Math.max(0, r) + 'px';
     const cx = L.x + casa.w / 2, cy = L.y + casa.w / 2; pc.style.transform = 'translate(' + cx.toFixed(1) + 'px,' + cy.toFixed(1) + 'px)';
@@ -1680,19 +1703,29 @@ function iniciarTirar() {
       // (3.57.2) ondas de radar desde el centro del logo hasta casi el logo grande de la portada
       const cx = L.x + casa.w / 2, cy = L.y + casa.w / 2, hl = document.querySelector('.logoMovil .aroLogo, .logoMovil img, .logoMovil');
       const hr = hl && hl.getBoundingClientRect(), tope = hr && hr.height ? hr.top + hr.height * .3 : cy + innerHeight * .35;
-      const D = Math.min(1400, 2 * Math.max(150, tope - cy));
-      // la barra queda limpia: las ondas se desvanecen al cruzarla y reaparecen debajo
-      const hb = document.querySelector('header.top').getBoundingClientRect(); banda = [hb.top + sup - 4 - PR.r, hb.bottom - PR.r]; mascara(PR.r);
-      ond.style.setProperty('--D', D.toFixed(0) + 'px'); ond.querySelector('.pC2').style.transform = 'translate(' + cx.toFixed(1) + 'px,' + cy.toFixed(1) + 'px)';
-      ond.classList.remove('saliendo'); ond.classList.add('on'); lg.classList.add('pulsa');
+      const D = Math.min(1400, 2 * Math.max(150, tope - cy)), rr = PR.r;
+      [radR, radB].forEach(x => { x.style.setProperty('--D', D.toFixed(0) + 'px'); x.classList.remove('on', 'saliendo'); });
+      radR.style.transform = 'translate(' + cx.toFixed(1) + 'px,' + cy.toFixed(1) + 'px)';
+      radB.style.transform = 'translate(' + cx.toFixed(1) + 'px,' + (cy - rr).toFixed(1) + 'px)';   // la página está corrida rr hacia abajo
+      ondB.classList.add('on'); void radB.offsetWidth;
+      radR.classList.add('on'); radB.classList.add('on'); lg.classList.add('pulsa');   // el mismo cuadro: las dos capas van al compás
       const t0 = Date.now(); PR.cargas = (PR.cargas || 0) + 1;
-      try { await cargar(true); } catch (e) { /* cargar ya avisa */ }
-      await new Promise(ok => setTimeout(ok, Math.max(0, 2300 - (Date.now() - t0))));
-      ond.classList.add('saliendo'); lg.classList.remove('pulsa');   // las ondas se apagan suave mientras el logo vuelve
-      setTimeout(() => { ond.classList.remove('on', 'saliendo'); banda = null; }, 650);
-      await volver(720);
+      // (3.57.4) si se toca la pantalla o se desplaza mientras se actualiza, el efecto se recoge enseguida (la barra no se
+      // pierde ni el logo queda flotando) y la actualización termina por debajo
+      let corta = null; const cortado = new Promise(ok => { corta = ok; }); PR.cortar = corta;
+      const carga = cargar(true).catch(() => { /* cargar ya avisa */ });
+      const rapido = await Promise.race([carga.then(() => new Promise(ok => setTimeout(ok, Math.max(0, 2300 - (Date.now() - t0))))).then(() => false), cortado.then(() => true)]);
+      PR.cortar = null;
+      radR.classList.add('saliendo'); radB.classList.add('saliendo'); lg.classList.remove('pulsa');   // se apagan suave mientras el logo vuelve
+      setTimeout(() => { [radR, radB].forEach(x => x.classList.remove('on', 'saliendo')); ondB.classList.remove('on'); }, rapido ? 300 : 650);
+      await volver(rapido ? 340 : 720);
     } else await volver(380);
   }
+  const cortar = () => { if (PR.cortar) PR.cortar(); };
+  addEventListener('wheel', cortar, { passive: true }); addEventListener('keydown', cortar);
+  document.addEventListener('touchstart', ev => { if (PR.activo) cortar(); }, { passive: true, capture: true });
+  // mientras el efecto está puesto la página no se desplaza (se movería la barra con ella)
+  document.addEventListener('touchmove', ev => { if (PR.activo && !tira && ev.cancelable) ev.preventDefault(); }, { passive: false });
   const puede = ev => !PR.activo && !V.cargando && V.datos && window.scrollY <= 0 && ev.touches.length === 1 && !document.querySelector('dialog[open]')
     && !ev.target.closest('#mapa,input,select,textarea,[data-sin-tirar]');
   document.addEventListener('touchstart', ev => { y0 = puede(ev) ? ev.touches[0].clientY : null; x0 = y0 == null ? 0 : ev.touches[0].clientX; tira = false; }, { passive: true });
@@ -1713,6 +1746,7 @@ function iniciarTirar() {
   // (3.57.3) en el computador, arrastrando con el ratón (ya no hay botón de actualizar)
   let ratonMovio = false;
   document.addEventListener('mousedown', ev => {
+    if (PR.activo) cortar();
     if (ev.button !== 0 || PR.activo || V.cargando || !V.datos || window.scrollY > 0 || document.querySelector('dialog[open]')
       || ev.target.closest('#mapa,input,select,textarea,button,a,label,[data-id],[data-sin-tirar]')) return;
     const y00 = ev.clientY, x00 = ev.clientX; let tr = false; ratonMovio = false;
@@ -1891,7 +1925,7 @@ async function arrancar() {
     if (c !== compacto) {
       compacto = c;
       barra.classList.toggle('compacto', c);
-      const t = barra.querySelector('.tit'); t.classList.remove('fundido'); void t.offsetWidth; t.classList.add('fundido');
+      tituloEscribir(!c);   // (3.57.4) al bajar se borra el título y queda solo el logo; al volver arriba se escribe
       hq.setAttribute('aria-hidden', c ? 'false' : 'true');
       q2.tabIndex = c ? 0 : -1;
       if (c) q2.value = q.value;
