@@ -6,7 +6,7 @@
 // (3.55.3) la página y visor.js deben ser de la misma versión: si el teléfono o el navegador guardó uno viejo (la copia
 // para abrir sin señal), se borra esa copia y se recarga una sola vez. Con versiones mezcladas faltaban el filtro de
 // ubicación y el clic en los grupos del mapa.
-const VERSION_JS = '3.57.20';
+const VERSION_JS = '3.57.24';
 (function () {
   const vi = document.documentElement.dataset.v;
   if (!vi || vi.indexOf('__') >= 0 || VERSION_JS.indexOf('__') >= 0 || vi === VERSION_JS) return;
@@ -2136,78 +2136,112 @@ async function arrancar() {
   if (!V.llave) pedirClave();
   cargar();
 }
-/* (3.57.19) logo de la barra, opción U2 (contrapunto); (3.57.20) X1: todas las líneas del mismo ancho y blanco, y el
-   interior del óvalo con los mismos rojos de afuera. El óvalo conserva la geometría exacta del logo corporativo
-   (exterior 2,6:1 e interior 1,9:1, medidos en el logo). Afuera, curvas paralelas al borde del
-   óvalo (cada una a la misma distancia de él), delgadas junto al óvalo y más gruesas hacia el borde, que llegan al
-   óvalo y se vuelven a expandir (vaivén de 9 s). Adentro, tres anillos blancos gruesos que se expanden cuando las
-   curvas llegan y se recogen hacia el ojo cuando se alejan; el ojo brilla más cuando llegan. Todo lo fijo se calcula
-   una vez; cada cuadro solo combina (unos 19 000 pixeles a 30 cuadros por segundo). Se detiene con la barra compacta,
-   mientras se desplaza la página, con la app en segundo plano y con «Reducir movimiento» (un cuadro fijo). */
-function logoOndas() {
-  const caja = document.querySelector('header.top>.logoV'); if (!caja || caja.querySelector('canvas')) return;
+/*LOGO-ANIM-INICIO*/
+/* (3.57.22) logo animado de la barra (visor y programa): «radar con choque de luz» sobre el logo de OBCIPOL. El óvalo
+   tiene la geometría del logo corporativo (su banda es gruesa a los lados y delgada arriba y abajo) y un relleno rojo
+   parejo (R2), limpio, sin líneas, con bordes blancos finos. Dentro del borde interno, zoom infinito: anillos blancos
+   sobre tonos grises nacen en el ojo y crecen (cada uno 1,6 veces el anterior) hasta tocar el borde interno; en ese
+   instante los bordes se encienden y del borde externo sale una línea blanca, sobre los rojos del logo, que se abre
+   hasta volverse círculo y se desvanece, como un radar. Lo fijo se calcula una vez; cada cuadro solo combina. Se
+   detiene cuando no se ve (pausa(): true), con la página en segundo plano y con «Reducir movimiento» (cuadro fijo). */
+function logoAnimado(caja, lado, pausa, op) {
+  // (3.57.24) opción O3 elegida: interior blanco con ondas de agua concéntricas (sin deformarse) que nacen claras con una
+  // gota en el ojo y se oscurecen al crecer; cada onda es una ola (frente empinado, espuma en la cresta) con luz desde
+  // arriba a la izquierda y reflejos de piscina muy suaves
+  op = op || { a: [255, 255, 255], b: [255, 255, 255], linea: [70, 72, 78], sombra: 0, luz: 0, choqueIn: .4, brillo: 0, grosor: .12, degr: 1, agua2: 1, reflejo: 1, gota: 1, caust: .1, cuerpo: 1.7, asim: 1, espuma: 1, vol: 1 };
+  if (!caja || caja.querySelector('canvas.logoAnim')) return;
   const cv = document.createElement('canvas'), ctx = cv.getContext && cv.getContext('2d'); if (!ctx) return;
-  const S = Math.round(46 * Math.min(3, window.devicePixelRatio || 1)); cv.width = cv.height = S;
+  const S = Math.round(lado * Math.min(3, window.devicePixelRatio || 1)); cv.width = cv.height = S; cv.className = 'logoAnim';
   cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border-radius:50%';
-  const AO = .94, BO = AO * 242.5 / 629.5, AI = AO * 424.5 / 629.5, BI = AO * 220.5 / 629.5, N = 11, ANCHO = .02;   // ANCHO: medio ancho de TODAS las líneas, en pantalla (1 = radio)
+  const AO = .935, BO = .375, AI = AO * 424.5 / 629.5, BI = BO * 220.5 / 242.5, PER = 2.6, NOUT = 4, G = .2, LN16 = Math.log(1.6);
   const ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
   const fr = x => x - Math.floor(x);
   const mix = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
-  const C1 = [253, 228, 220], C2 = [247, 164, 143], C3 = [238, 106, 70], C4 = [224, 48, 10], C5 = [184, 35, 10], OV1 = [103, 19, 4], OV2 = [201, 52, 21];
+  const C1 = [253, 228, 220], C2 = [247, 164, 143], C3 = [238, 106, 70], C4 = [224, 48, 10], C5 = [184, 35, 10], R1 = [214, 40, 8], R2 = [230, 56, 14];
   const fondo = y => y > .62 ? mix(C2, C1, ss(.62, .95, y)) : y > .25 ? mix(C3, C2, ss(.25, .62, y)) : y > -.25 ? mix(C4, C3, ss(-.25, .25, y)) : mix(C5, C4, ss(-.85, -.25, y));
-  // dentro del óvalo: 0..1 copias del interior, 1..2 de la forma interior a la exterior
-  const campoIn = (x, y) => { x = Math.abs(x); y = Math.abs(y); const ei = Math.sqrt((x / AI) ** 2 + (y / BI) ** 2); if (ei <= 1) return ei;
-    let lo = 0, hi = 1; for (let k = 0; k < 16; k++) { const t = (lo + hi) / 2, a = AI + (AO - AI) * t, b = BI + (BO - BI) * t; if ((x / a) ** 2 + (y / b) ** 2 > 1) lo = t; else hi = t; } return 1 + (lo + hi) / 2; };
-  // distancia al borde del óvalo (las curvas a distancia fija son paralelas a él)
-  const distE = (px, py, a, b) => { px = Math.abs(px); py = Math.abs(py); let tx = .7071, ty = .7071;
-    for (let i = 0; i < 5; i++) { const x = a * tx, y = b * ty, ex = (a * a - b * b) * tx ** 3 / a, ey = (b * b - a * a) * ty ** 3 / b, rx = x - ex, ry = y - ey, qx = px - ex, qy = py - ey, r = Math.hypot(ry, rx), q = Math.hypot(qy, qx) || 1e-9;
-      tx = Math.min(1, Math.max(0, (qx * r / q + ex) / a)); ty = Math.min(1, Math.max(0, (qy * r / q + ey) / b)); const t = Math.hypot(ty, tx); tx /= t; ty /= t; }
-    const d = Math.hypot(px - a * tx, py - b * ty); return (px / a) ** 2 + (py / b) ** 2 < 1 ? -d : d; };
-  const campoOut = (x, y) => Math.max(0, distE(x, y, AO, BO));
-  const n = S * S, px = 2 / S, F = new Float32Array(n), DF = new Float32Array(n), IN = new Uint8Array(n), BASE = new Float32Array(n * 3), SH = new Float32Array(n * 2), AL = new Uint8Array(n), G = new Float32Array(n);
+  const campo = (x, y) => { x = Math.abs(x); y = Math.abs(y); if (x * x + y * y >= 1) return 1;
+    let lo = 0, hi = 1; for (let k = 0; k < 14; k++) { const t = (lo + hi) / 2, a = AO + (1 - AO) * t, b = BO + (1 - BO) * t; if ((x / a) ** 2 + (y / b) ** 2 > 1) lo = t; else hi = t; } return (lo + hi) / 2; };
+  const n = S * S, px = 2 / S, Z = new Uint8Array(n), F = new Float32Array(n), DF = new Float32Array(n), BASE = new Float32Array(n * 3), AL = new Uint8Array(n), BI_ = new Float32Array(n), BO_ = new Float32Array(n), YY = new Float32Array(n), TH = new Float32Array(n), EI = new Float32Array(n), XX = new Float32Array(n);
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
-    const k = j * S + i, x = (i + .5) / S * 2 - 1, y = -((j + .5) / S * 2 - 1), d2 = x * x + y * y;
-    if (d2 > 1) continue; const z = Math.sqrt(1 - d2), dentro = (x / AO) ** 2 + (y / BO) ** 2 < 1, c = dentro ? campoIn : campoOut;
-    const f = c(x, y), df = Math.max(Math.abs(c(x + px, y) - f), Math.abs(c(x, y + px) - f)) + 1e-5;
-    IN[k] = dentro ? 1 : 0; F[k] = f; DF[k] = df; G[k] = dentro ? 0 : ANCHO * N;
-    // (3.57.20, opción X1) el interior del óvalo tiene los mismos rojos que afuera; todas las líneas son del mismo blanco y ancho
-    let col = fondo(y);
-    const bO = dentro ? 1 - ss(ANCHO, ANCHO + px * 1.2, Math.abs(f - 2) * px / df) : 1 - ss(ANCHO, ANCHO + px * 1.2, f);
-    col = mix(col, [255, 255, 255], bO);
+    const k = j * S + i, x = (i + .5) / S * 2 - 1, y = -((j + .5) / S * 2 - 1), r = Math.sqrt(x * x + y * y);
+    if (r > 1) continue; AL[k] = Math.round(255 * ss(1, .97, r)); YY[k] = y;
+    const ei = Math.sqrt((x / AI) ** 2 + (y / BI) ** 2), eo = Math.sqrt((x / AO) ** 2 + (y / BO) ** 2);
+    const gi = Math.hypot(x / (AI * AI), y / (BI * BI)) / Math.max(ei, 1e-6), go = Math.hypot(x / (AO * AO), y / (BO * BO)) / Math.max(eo, 1e-6);
+    const di = (ei - 1) / gi, dO = (eo - 1) / go; BI_[k] = di; BO_[k] = dO;   // distancia (en pantalla) a cada borde
+    let col;
+    if (eo >= .999) { Z[k] = 0; col = fondo(y); const f = campo(x, y); F[k] = f; DF[k] = Math.max(Math.abs(campo(x + px, y) - f), Math.abs(campo(x, y + px) - f)) + 1e-5; }
+    else if (ei >= 1) { Z[k] = 1; col = mix(R1, R2, ss(.25, -.3, y)); }
+    else { Z[k] = 2; TH[k] = Math.atan2(y / BI, x / AI); EI[k] = ei; XX[k] = x; F[k] = Math.log(Math.max(ei, 1e-4)) / LN16; DF[k] = px / Math.max(ei * Math.min(AI, BI), 1e-4) / LN16; col = [0, 0, 0]; }
+    const b = Math.max(1 - ss(.007, .007 + px * 1.1, Math.abs(di)), 1 - ss(.009, .009 + px * 1.1, Math.abs(dO)));
+    col = mix(col, [255, 255, 255], b);
     BASE[k * 3] = col[0]; BASE[k * 3 + 1] = col[1]; BASE[k * 3 + 2] = col[2];
-    const luz = Math.max(0, -.42 * x + .52 * y + .74 * z); SH[k * 2] = .8 + .27 * luz; SH[k * 2 + 1] = 60 * Math.pow(luz, 30);
-    AL[k] = Math.round(255 * ss(1, .97, Math.sqrt(d2)));
   }
   const img = ctx.createImageData(S, S), D = img.data;
-  const vaiven = t => { const ph = fr(t / 9); return ph < .5 ? ss(0, .5, ph) : 1 - ss(.5, 1, ph); };   // 0→1 llegan, 1→0 se expanden
-  const linea = (w, p, du) => { const c = Math.min(1, Math.max(0, (p - Math.abs(w - .5)) / du + .5)), r = ss(.6, .25, du); return c * r + Math.min(1, 2 * p) * (1 - r); };
   const dibujar = t => {
-    const v = vaiven(t), av = -2.6 * v, des = .9 * v, pu = .5 + .5 * Math.sin(t * 2.4), e = .75 + .45 * v;
-    const r1 = Math.min(1.9, .38 * e), r2 = Math.min(1.9, .72 * e), r3 = Math.min(1.9, 1.08 * e);
+    const P = (t + (op && op.ritmo ? op.ritmo * Math.sin(t / PER * 6.2832) * PER / 6.2832 : 0)) / PER, ch = Math.exp(-fr(P - .5) * 7), pu = .5 + .5 * Math.sin(t * 2.4);
     for (let k = 0; k < n; k++) { const q = k * 4; if (!AL[k]) { D[q + 3] = 0; continue; }
-      const f = F[k], df = DF[k]; let r = BASE[k * 3], g = BASE[k * 3 + 1], b = BASE[k * 3 + 2], L;
-      if (IN[k]) {
-        const esc = px / df, w = ANCHO + px * 1.2; L = Math.max(1 - ss(ANCHO, w, Math.abs(f - r1) * esc), 1 - ss(ANCHO, w, Math.abs(f - r2) * esc), 1 - ss(ANCHO, w, Math.abs(f - r3) * esc));
-        const ojo = 1 - ss(.05, .14 + .08 * des + .03 * pu, f); L = Math.max(L, ojo);
+      let r = BASE[k * 3], g = BASE[k * 3 + 1], b = BASE[k * 3 + 2];
+      if (Z[k] === 0) {   // afuera: rojo y blanco
+        const f = F[k], wr = f * NOUT - P, w = wr - Math.floor(wr), du = DF[k] * NOUT, cov = Math.min(1, Math.max(0, (G - Math.abs(w - .5)) / du + .5)), res = ss(.6, .25, du);
+        const L = (cov * res + Math.min(1, 2 * G) * (1 - res)) * ss(0, .04, f) * (1 - ss(.7, 1, f)), dd = w - .5;
+        const es = dd < 0 && dd > -.5 ? Math.pow(1 + dd / .5, 3) * .35 * (1 - f) * res : 0;
+        r += (255 - r) * es; g += (236 - g) * es; b += (220 - b) * es;
         r += (255 - r) * L; g += (255 - g) * L; b += (255 - b) * L;
-        const h = Math.min(1, (1 - ss(0, .6 + .5 * des, f)) * (.35 + .4 * des)); r += (255 - r) * h; g += (252 - g) * h; b += (246 - b) * h;
-      } else {
-        const ww = f * N - av; L = linea(ww - Math.floor(ww), G[k], df * N);
-        r += (255 - r) * L; g += (255 - g) * L; b += (255 - b) * L;
+      } else if (Z[k] === 2) {   // adentro: grises y blancos, zoom infinito
+        let z = F[k];
+        if (op.liq) { const ei0 = EI[k], th = TH[k], x0 = XX[k], y0 = YY[k];
+          // el líquido: los anillos ondulan (borde con olas que giran) y el contenido se mece de lado a lado
+          let ep = ei0 * (1 + op.liq * (.07 * Math.sin(th * 3 + t * 1.7) + .045 * Math.sin(th * 5 - t * 2.3)) * ss(.05, .5, ei0) * ss(1, .8, ei0));
+          if (op.mece) { const dx = op.mece * Math.sin(t * 1.25) * (1 - ei0 * ei0), dy = op.mece * .4 * Math.sin(t * 1.25 + 1.2) * (1 - ei0 * ei0); ep = Math.sqrt(((x0 - dx) / AI) ** 2 + ((y0 - dy) / BI) ** 2) * (ep / Math.max(ei0, 1e-4)); }
+          z = Math.log(Math.max(ep, 1e-4)) / LN16; }
+        const wr = z - P, w = wr - Math.floor(wr), ei = Math.pow(1.6, z), par = (Math.floor(wr) & 1), cA = par ? op.a : op.b, sh = op.sombra * ss(.3, -.3, YY[k]);
+        r = cA[0] - sh; g = cA[1] - sh; b = cA[2] - sh;
+        if (op.brillo) { const bx = fr(t / 5) * 3 - 1.5, br = Math.exp(-Math.pow((YY[k] * .5 + (k % S) / S * 2 - 1 - bx) / .25, 2)) * op.brillo; r += (255 - r) * br; g += (255 - g) * br; b += (255 - b) * br; }
+        if (op.barrido) { let d = Math.atan2(YY[k], XX[k]) - t * 1.6; d = Math.atan2(Math.sin(d), Math.cos(d)); const bm = (d < 0 ? Math.exp(d / .9) : Math.exp(-d / .06)) * .16 * ss(.05, .3, ei); r -= bm * 60; g -= bm * 58; b -= bm * 52; }
+        if (op.sombra3d) { const ws = w - .07, Ls = Math.min(1, Math.max(0, ((op.grosor || .13) - Math.abs(ws - .5)) / DF[k] + .5)) * ss(.04, .16, ei) * .22; r -= Ls * 90; g -= Ls * 90; b -= Ls * 86; }
+        const Lr = op.agua2 ? 0 : Math.min(1, Math.max(0, ((op.grosor || .13) - Math.abs(w - .5)) / DF[k] + .5)) * ss(.04, .16, ei);
+        let cl = op.linea;
+        if (op.agua2) {   // perfil de ola: cuerpo (sombra), cresta con luz y, si se pide, frente empinado y espuma
+          const dg = ss(.1, .95, ei), fondoV = ss(.04, .16, ei), cuerpo = op.cuerpo || 1;
+          let u = w - .5;   // -0,5..0,5 alrededor de la cresta
+          if (op.asim) u = u < 0 ? u * 1.7 : u * .7;   // frente (hacia afuera) empinado, espalda suave
+          const perfil = Math.pow(Math.max(0, Math.cos(Math.max(-.5, Math.min(.5, u + .07)) * 6.2832)), 1.6);
+          const luzLado = op.vol ? .5 + .5 * Math.sin(TH[k] + .8) : 1;   // luz desde arriba a la izquierda
+          const osc = (40 + 70 * dg) * perfil * fondoV * cuerpo * (op.vol ? 1.3 - .6 * luzLado : 1);
+          r -= osc; g -= osc * .99; b -= osc * .96;
+          if (op.reflejo) { const hl = Math.pow(Math.max(0, Math.cos(Math.max(-.5, Math.min(.5, u - .1)) * 6.2832)), op.asim ? 14 : 8) * (.7 + .3 * cuerpo) * fondoV * (op.vol ? .4 + .6 * luzLado : 1); r += (255 - r) * hl; g += (255 - g) * hl; b += (255 - b) * hl; }
+          if (op.espuma) { const es = Math.exp(-Math.pow((u + .02) / .025, 2)) * .5 * fondoV * ss(.2, .6, ei); r += (255 - r) * es; g += (255 - g) * es; b += (255 - b) * es; }
+        }
+        if (op.degr) cl = [cl[0] + (205 - cl[0]) * (1 - ss(.1, .95, ei)), cl[1] + (207 - cl[1]) * (1 - ss(.1, .95, ei)), cl[2] + (212 - cl[2]) * (1 - ss(.1, .95, ei))];
+        if (op.rojo) { const f2 = ss(.55, .98, ei); cl = [cl[0] + (224 - cl[0]) * f2, cl[1] + (48 - cl[1]) * f2, cl[2] + (10 - cl[2]) * f2]; }
+        r += (cl[0] - r) * Lr; g += (cl[1] - g) * Lr; b += (cl[2] - b) * Lr;
+        if (op.agua) { const sh2 = Math.cos(w * 6.2832) * op.agua; r -= sh2 * 14; g -= sh2 * 13; b -= sh2 * 12; }
+        if (op.mecebr) { const x0 = XX[k], y0 = YY[k], cx = .35 * Math.sin(t * 1.25), br = Math.exp(-Math.pow((x0 - cx) / .18, 2) - Math.pow((y0 - .12 - .04 * Math.sin(t * 1.25 + 1)) / .09, 2)) * op.mecebr; r += (255 - r) * br; g += (253 - g) * br; b += (250 - b) * br; }
+        if (op.caust) { const x0 = XX[k], y0 = YY[k], cz = Math.pow(Math.abs(Math.sin(x0 * 9 + t * 1.1) + Math.sin(y0 * 17 - t * 1.4) + Math.sin((x0 + y0) * 7 + t * .8)) / 3, 3) * op.caust; r += (255 - r) * cz; g += (252 - g) * cz; b += (246 - b) * cz; }
+        if (op.gota) { const ph = (P % 1 + 1) % 1, gg = Math.exp(-ph * 9) * (1 - ss(.0, .12, ei)) * .5; r -= gg * 60; g -= gg * 58; b -= gg * 52; }
+        if (op.pupila) { const pp = 1 - ss(.06 + .015 * pu, .085 + .015 * pu, ei); r += (60 - r) * pp; g += (62 - g) * pp; b += (68 - b) * pp; }
+        const m = op.pupila ? 0 : Math.max(1 - ss(.07, .15 + .02 * pu, ei) * 1, Math.exp(-ei * ei / .05) * op.luz) * (op.luzOjo == null ? 1 : 1); r += (255 - r) * m; g += (252 - g) * m; b += (250 - b) * m;
+        const bb = 1 - ss(.007, .007 + px * 1.1, Math.abs(BI_[k])); r += (255 - r) * bb; g += (255 - g) * bb; b += (255 - b) * bb;
       }
-      const sh = SH[k * 2], sp = SH[k * 2 + 1];
-      D[q] = Math.min(255, r * sh + sp); D[q + 1] = Math.min(255, g * sh + sp); D[q + 2] = Math.min(255, b * sh + sp); D[q + 3] = AL[k]; }
+      // el choque: los bordes del óvalo se encienden cuando llega el anillo
+      const gl = Math.min(1, Math.exp(-Math.pow(BI_[k] / .03, 2)) * ch * op.choqueIn + Math.exp(-Math.pow(BO_[k] / .03, 2)) * ch * .5);
+      r += (255 - r) * gl; g += (236 - g) * gl; b += (215 - b) * gl;
+      D[q] = r; D[q + 1] = g; D[q + 2] = b; D[q + 3] = AL[k]; }
     ctx.putImageData(img, 0, 0); };
   caja.classList.add('ondas'); caja.appendChild(cv);
   const quieto = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   let t = 0, ult = 0;
-  dibujar(4.5);
+  dibujar(1.04);
   if (quieto) return;
-  const h = document.querySelector('header.top'), de = document.documentElement;
   const paso = now => { requestAnimationFrame(paso);
-    if (document.hidden || h.classList.contains('compacto') || de.classList.contains('desplazando') || de.classList.contains('pTele')) { ult = now; return; }
-    const dt = now - ult; if (dt < 32) return; t += Math.min(.1, dt / 1000); ult = now; dibujar(t + 4.5); };
+    if (document.hidden || (pausa && pausa())) { ult = now; return; }
+    const dt = now - ult; if (dt < 32) return; t += Math.min(.1, dt / 1000); ult = now; dibujar(t + 1.04); };
   requestAnimationFrame(paso);
+}
+/*LOGO-ANIM-FIN*/
+function logoOndas() {
+  const h = document.querySelector('header.top'), de = document.documentElement;
+  logoAnimado(document.querySelector('header.top>.logoV'), 46, () => h.classList.contains('compacto') || de.classList.contains('desplazando') || de.classList.contains('pTele'));
 }
 
 arrancar();
