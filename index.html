@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es" data-v="3.57.10">
+<html lang="es" data-v="3.57.11">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -607,7 +607,13 @@ html.pTira body{will-change:transform}
    se quedan atrás) y se angosta un poco; en el rojo aparece la rueda de rayitas de iOS en blanco. Vuelve el botón de
    actualizar, y mientras se actualiza (con el gesto o con el botón) avanza una barra de progreso blanca bajo la barra.
    Las ondas de radar salen del logo de la barra, de óvalo a círculo, y se expanden por toda la página. */
-html.pTira{background:linear-gradient(180deg,#d63a1a 0,#e4593b 35vh,#f8c6b8 60vh,var(--fondo) 85vh) no-repeat,var(--fondo)}
+/* (3.57.11) un solo fondo al bajar la página: el degradado de la página pasa al fondo de la ventana (quieto) y la página
+   y el espacio de arriba quedan transparentes, así no se ven franjas ni bordes de otro color; las ondas van en una sola
+   capa sobre ese fondo, detrás del contenido */
+html.pTira{background:linear-gradient(180deg,#d63a1a 0,#e4593b calc(var(--sup) + 64px),#ef8f78 calc(var(--sup) + 170px),#f8c6b8 calc(var(--sup) + 290px),#fbe6df calc(var(--sup) + 410px),var(--fondo) calc(var(--sup) + 600px)) no-repeat,var(--fondo)}
+html.pTira body{background:transparent!important}
+html.pTira #pRef{background:transparent!important}
+#pRef .pRad{display:none!important}
 #pRef .pSp{position:absolute;left:50%;top:0;width:0;height:0;opacity:0;color:#fff}
 #pRef .pSp b{position:absolute;left:0;top:0;width:3.6px;height:10px;margin:-21px 0 0 -1.8px;border-radius:3px;transform-origin:50% 21px;background:rgba(255,255,255,.62);opacity:0}
 #pRef.carga .pSp b{animation:pSpk 1s steps(12) infinite}
@@ -618,7 +624,7 @@ html.pTira{background:linear-gradient(180deg,#d63a1a 0,#e4593b 35vh,#f8c6b8 60vh
 #pOndasB .pRad b{background:radial-gradient(circle,rgba(255,255,255,0) 56%,rgba(255,255,255,.3) 66%,rgba(255,255,255,.1) 69%,rgba(255,255,255,0) 71%)!important}
 .pRad.on b{animation-name:pRadar3d!important}
 @keyframes pRadar3d{0%{transform:perspective(520px) rotateX(58deg) scale(.075,.025);opacity:0}7%{opacity:1}40%{transform:perspective(520px) rotateX(58deg) scale(.56,.38);opacity:.95}75%{transform:perspective(520px) rotateX(58deg) scale(1,.9);opacity:.7}100%{transform:perspective(520px) rotateX(58deg) scale(1.25);opacity:0}}
-#pOndasB{z-index:4!important}
+#pOndasB{z-index:-1!important}
 header.top>.prog{position:absolute;left:16px;right:16px;bottom:0;height:3.5px;border-radius:3px;overflow:hidden;background:rgba(255,255,255,.2);opacity:0;pointer-events:none;transition:opacity .35s ease}
 header.top>.prog.si{opacity:1}
 header.top>.prog>i{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:3px;background:#fff;box-shadow:0 0 8px rgba(255,255,255,.9)}
@@ -657,7 +663,7 @@ header.top>.prog>i::after{content:"";position:absolute;inset:0;background:linear
 <div class="barraEsp" aria-hidden="true"></div>
 <div class="menu oculto" id="menu" role="menu">
   <button id="mOlvidar" role="menuitem">Olvidar la clave en este equipo</button>
-  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.57.10 · solo lectura · datos cifrados</div>
+  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.57.11 · solo lectura · datos cifrados</div>
 </div>
 <main>
   <div id="msg"></div>

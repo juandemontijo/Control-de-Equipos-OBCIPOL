@@ -6,7 +6,7 @@
 // (3.55.3) la página y visor.js deben ser de la misma versión: si el teléfono o el navegador guardó uno viejo (la copia
 // para abrir sin señal), se borra esa copia y se recarga una sola vez. Con versiones mezcladas faltaban el filtro de
 // ubicación y el clic en los grupos del mapa.
-const VERSION_JS = '3.57.10';
+const VERSION_JS = '3.57.11';
 (function () {
   const vi = document.documentElement.dataset.v;
   if (!vi || vi.indexOf('__') >= 0 || VERSION_JS.indexOf('__') >= 0 || vi === VERSION_JS) return;
@@ -1705,7 +1705,7 @@ function iniciarTirar() {
   capa.insertBefore(radR, capa.querySelector('.pTxt'));
   const ondB = document.createElement('div'); ondB.id = 'pOndasB'; ondB.setAttribute('aria-hidden', 'true');
   const radB = document.createElement('div'); radB.className = 'pRad'; radB.innerHTML = '<b></b><b></b><b></b>'; ondB.append(radB);
-  document.body.append(ondB);
+  document.documentElement.append(ondB);   // (3.57.11) una sola capa de ondas sobre el fondo de la ventana, detrás de la página
   document.documentElement.append(capa);
   const ease = k => 1 - Math.pow(1 - k, 3), eio = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
   const cl = v => Math.max(0, Math.min(1, v));
@@ -1737,7 +1737,7 @@ function iniciarTirar() {
     txt.style.top = (cy + 30) + 'px'; txt.textContent = !cargando && r >= UMB ? 'Suelte para actualizar' : '';
     txt.style.opacity = txt.textContent && cy + 46 < r ? 1 : 0;
     // las ondas siguen al logo de la barra (en la página, que se angosta): la capa del rojo se deforma igual
-    if (onda) radR.style.transform = 'translate(' + (W / 2 + (onda.x - W / 2) * s).toFixed(1) + 'px,' + (onda.y + r).toFixed(1) + 'px) scale(' + s.toFixed(4) + ',1)';
+    if (onda) radB.style.transform = radR.style.transform = 'translate(' + (W / 2 + (onda.x - W / 2) * s).toFixed(1) + 'px,' + (onda.y + r).toFixed(1) + 'px) scale(' + s.toFixed(4) + ',1)';
   };
   const correr = (ms, fn) => new Promise(ok => { const t0 = performance.now(); cancelAnimationFrame(raf);
     const paso = t => { const k = Math.min(1, (t - t0) / ms); fn(k); if (k < 1) raf = requestAnimationFrame(paso); else ok(); }; raf = requestAnimationFrame(paso); });
@@ -1775,7 +1775,6 @@ function iniciarTirar() {
       onda = { x: W / 2 + (cx - W / 2) / s, y: cy - PR.r };   // en las medidas de la página
       const D = Math.min(2600, 2 * Math.hypot(Math.max(cx, W - cx), innerHeight - cy) + 40);
       [radR, radB].forEach(x => { x.style.setProperty('--D', D.toFixed(0) + 'px'); x.classList.remove('on', 'saliendo'); });
-      radB.style.transform = 'translate(' + onda.x.toFixed(1) + 'px,' + onda.y.toFixed(1) + 'px)';
       pintar(PR.r); ondB.classList.add('on'); void radB.offsetWidth;
       radR.classList.add('on'); radB.classList.add('on');   // el mismo cuadro: las dos capas van al compás
       const t0 = Date.now(); PR.cargas = (PR.cargas || 0) + 1;
