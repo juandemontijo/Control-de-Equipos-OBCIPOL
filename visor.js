@@ -6,7 +6,7 @@
 // (3.55.3) la página y visor.js deben ser de la misma versión: si el teléfono o el navegador guardó uno viejo (la copia
 // para abrir sin señal), se borra esa copia y se recarga una sola vez. Con versiones mezcladas faltaban el filtro de
 // ubicación y el clic en los grupos del mapa.
-const VERSION_JS = '3.57.9';
+const VERSION_JS = '3.57.10';
 (function () {
   const vi = document.documentElement.dataset.v;
   if (!vi || vi.indexOf('__') >= 0 || VERSION_JS.indexOf('__') >= 0 || vi === VERSION_JS) return;
@@ -999,7 +999,8 @@ function mapaPin(pin) {
   const pop = $('mapa').querySelector('.mPop');
   const cu = k => l.filter(q => q.sem === k).length;
   pop.innerHTML = '<b>' + l.length + ' equipos en este sitio<span class="mpRes">' + ['rojo', 'amarillo', 'verde', 'gris'].filter(k => cu(k)).map(k => '<i class="pt ' + k + '"></i>' + cu(k)).join(' ') + '</span><button type="button" class="mpX" aria-label="Cerrar">×</button></b><div class="mpL">' + l.map(q => '<button type="button" data-id="' + esc(q.id) + '"><i class="pt ' + esc(q.sem) + '"></i><span>' + esc(q.placa) + '</span><small>' + esc(q.tipo) + '</small></button>').join('') + '</div>';
-  pop.insertAdjacentHTML('beforeend', '<button type="button" class="mpG" data-gids="' + esc(ids.join(',')) + '">Ver este sitio en Google Maps</button>');
+  // (3.57.10) con la clave, el mapa ya es de Google: «Ver este sitio en Google Maps» solo queda sin clave
+  if (!CFG.google) pop.insertAdjacentHTML('beforeend', '<button type="button" class="mpG" data-gids="' + esc(ids.join(',')) + '">Ver este sitio en Google Maps</button>');
   pop.hidden = false; pop.querySelector('.mpL').scrollTop = 0;
 }
 // (3.56.2) «Ver en el mapa» abre el mapa de Google del equipo dentro del visor (la inserción gratuita de Google Maps, que
@@ -1079,7 +1080,7 @@ function verEnMapa(id) {
     MAPA.z = 16; MAPA.cx = mx(+u.lon, 16); MAPA.cy = my(+u.lat, 16) + 20; mapaDibujar();
     const pop = $('mapa').querySelector('.mPop');
     pop.innerHTML = '<b><i class="pt ' + esc(e.semaforo) + '"></i>' + esc(e.placa) + '<span class="mpRes">' + esc(e.tipo || '') + '</span><button type="button" class="mpX" aria-label="Cerrar">×</button></b>' +
-      '<div class="mpL"><p class="mpU">' + esc(u.texto || '') + (u.fecha ? ' · ' + esc(String(u.fecha).slice(0, 16).replace('T', ' ')) : '') + '</p><button type="button" data-id="' + esc(e.id) + '"><span>Ver la ficha del equipo</span></button></div><button type="button" class="mpG" data-ruta="' + esc(e.id) + '">Cómo llegar</button><button type="button" class="mpG" data-gid="' + esc(e.id) + '">Ver en Google Maps</button>';
+      '<div class="mpL"><p class="mpU">' + esc(u.texto || '') + (u.fecha ? ' · ' + esc(String(u.fecha).slice(0, 16).replace('T', ' ')) : '') + '</p><button type="button" data-id="' + esc(e.id) + '"><span>Ver la ficha del equipo</span></button></div><button type="button" class="mpG" data-ruta="' + esc(e.id) + '">Cómo llegar</button>' + (CFG.google ? '' : '<button type="button" class="mpG" data-gid="' + esc(e.id) + '">Ver en Google Maps</button>');
     pop.hidden = false;
   });
 }
@@ -1114,7 +1115,7 @@ function puntoInfoLL(g, tit) {
   const c = g.lat.toFixed(6) + ',' + g.lon.toFixed(6), d = MAPA.yo ? distKm(MAPA.yo, g) : null;
   const pop = $('mapa').querySelector('.mPop');
   pop.innerHTML = '<b>' + esc(tit) + '<button type="button" class="mpX" aria-label="Cerrar">×</button></b><div class="mpL"><p class="mpU"><strong>' + c.replace(',', ', ') + '</strong>' + (d != null ? '<br>A ' + fmtKm(d) + ' en línea recta de usted' : '') + '</p></div>' +
-    '<button type="button" class="mpG" data-pruta="' + c + '" data-ptit="' + esc(tit) + '">Cómo llegar aquí</button><button type="button" class="mpG" data-pcop="' + c + '">Copiar coordenadas</button><button type="button" class="mpG" data-pmed="' + c + '">Medir distancia desde aquí</button><button type="button" class="mpG" data-pgoo="' + c + '">Ver en Google Maps</button>';
+    '<button type="button" class="mpG" data-pruta="' + c + '" data-ptit="' + esc(tit) + '">Cómo llegar aquí</button><button type="button" class="mpG" data-pcop="' + c + '">Copiar coordenadas</button><button type="button" class="mpG" data-pmed="' + c + '">Medir distancia desde aquí</button>' + (CFG.google ? '' : '<button type="button" class="mpG" data-pgoo="' + c + '">Ver en Google Maps</button>');
   pop.hidden = false;
 }
 // líneas de la medición y el punto azul de «Mi ubicación», sobre el mapa
@@ -1869,7 +1870,8 @@ function enlazar() {
     if (doc) { cargarPdfJs(); docBlob(doc, 'x.pdf').catch(() => {}); }
   });
   $('fCuerpo').addEventListener('click', ev => {
-    const vm = ev.target.closest('[data-vermapa]'); if (vm) { verGoogle(vm.dataset.vermapa); return; }
+    // (3.57.10) con la clave, «Ver en el mapa» va directo al mapa de Google del visor, centrado en el equipo; sin clave, a la ventana de Google Maps
+    const vm = ev.target.closest('[data-vermapa]'); if (vm) { if (CFG.google) verEnMapa(vm.dataset.vermapa); else verGoogle(vm.dataset.vermapa); return; }
     const ll = ev.target.closest('[data-llegar]'); if (ll) { const id = ll.dataset.llegar; if (!CFG.google) { rutaEquipo(id); return; } cerrarVentana($('ficha'), () => { ponerVista(true); mapaMedir(); rutaEquipo(id); }); return; }
     const ce = ev.target.closest('[data-cert]');
     if (ce) {

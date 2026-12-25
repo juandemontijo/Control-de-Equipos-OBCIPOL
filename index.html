@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es" data-v="3.57.9">
+<html lang="es" data-v="3.57.10">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -497,6 +497,8 @@ html.vMapa #vDatos{padding-bottom:60vh}
 .mPop .mpL button{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;padding:10px 6px;border-top:1px solid var(--borde);text-align:left;font-size:15px;color:var(--texto);cursor:pointer}
 .mPop .mpL button:hover{background:rgba(224,48,10,.06)}
 .mPop button span{font-weight:700}.mPop button small{color:var(--gris);margin-left:auto;font-size:12.5px}
+/* (3.57.10) con la clave de Google el mapa ya es Google Maps: sin el botón «G» ni «Abrir en Google Maps» de la ruta */
+#mapa[data-prov="google"] .mG,#mapa[data-prov="google"] [data-rutagoo]{display:none!important}
 .mSinMapa{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);width:min(86%,420px);padding:16px 18px;border-radius:18px;background:rgba(255,255,255,.95);color:#333;font-size:14.5px;line-height:1.45;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.14);z-index:2;pointer-events:none}
 .mAtr{position:absolute;right:8px;bottom:6px;font-size:10.5px;color:#555;background:rgba(255,255,255,.75);padding:1px 6px;border-radius:6px;text-decoration:none}
 /* (3.55.4) opción B4 elegida: vidrio blanco con letra, ícono y filo rojos */
@@ -655,7 +657,7 @@ header.top>.prog>i::after{content:"";position:absolute;inset:0;background:linear
 <div class="barraEsp" aria-hidden="true"></div>
 <div class="menu oculto" id="menu" role="menu">
   <button id="mOlvidar" role="menuitem">Olvidar la clave en este equipo</button>
-  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.57.9 · solo lectura · datos cifrados</div>
+  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.57.10 · solo lectura · datos cifrados</div>
 </div>
 <main>
   <div id="msg"></div>
