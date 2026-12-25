@@ -6,7 +6,7 @@
 // (3.55.3) la página y visor.js deben ser de la misma versión: si el teléfono o el navegador guardó uno viejo (la copia
 // para abrir sin señal), se borra esa copia y se recarga una sola vez. Con versiones mezcladas faltaban el filtro de
 // ubicación y el clic en los grupos del mapa.
-const VERSION_JS = '3.57.11';
+const VERSION_JS = '3.57.12';
 (function () {
   const vi = document.documentElement.dataset.v;
   if (!vi || vi.indexOf('__') >= 0 || VERSION_JS.indexOf('__') >= 0 || vi === VERSION_JS) return;
@@ -1731,13 +1731,15 @@ function iniciarTirar() {
     capa.style.clipPath = r > 0 ? 'path("M0 0 L' + W.toFixed(1) + ' 0 L' + W.toFixed(1) + ' ' + h.toFixed(1) + ' ' + Q.slice().reverse().map(q => 'L' + q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' ') + ' L0 ' + h.toFixed(1) + ' Z")' : '';
     // rueda de carga en el centro del hueco: las rayitas aparecen una por una al arrastrar
     const cy = Math.max(sup + 24, sup + (r - sup) / 2 + 2);
-    sp.style.top = cy.toFixed(1) + 'px'; sp.style.opacity = cl((r - sup - 6) / 28).toFixed(3);
+    // (3.57.12) la rueda solo aparece cuando el logo se teletransporta (al soltar); mientras se arrastra no se ve
+    sp.style.top = cy.toFixed(1) + 'px'; sp.style.opacity = PR.tele ? 1 : 0;
     sp.style.transform = 'scale(' + (.8 + .2 * k).toFixed(3) + ')';
     if (!cargando) rayas.forEach((x, i) => { x.style.opacity = k * 12 > i ? 1 : 0; });
-    txt.style.top = (cy + 30) + 'px'; txt.textContent = !cargando && r >= UMB ? 'Suelte para actualizar' : '';
-    txt.style.opacity = txt.textContent && cy + 46 < r ? 1 : 0;
+    txt.style.top = (cy - 8) + 'px'; txt.textContent = !cargando && !PR.tele && r >= UMB ? 'Suelte para actualizar' : '';
+    txt.style.opacity = txt.textContent && cy + 10 < r ? 1 : 0;
     // las ondas siguen al logo de la barra (en la página, que se angosta): la capa del rojo se deforma igual
-    if (onda) radB.style.transform = radR.style.transform = 'translate(' + (W / 2 + (onda.x - W / 2) * s).toFixed(1) + 'px,' + (onda.y + r).toFixed(1) + 'px) scale(' + s.toFixed(4) + ',1)';
+    // (3.57.12) las ondas salen de la rueda, arriba al centro, y la siguen mientras la página sube
+    if (onda) radB.style.transform = radR.style.transform = 'translate(' + (W / 2).toFixed(1) + 'px,' + cy.toFixed(1) + 'px)';
   };
   const correr = (ms, fn) => new Promise(ok => { const t0 = performance.now(); cancelAnimationFrame(raf);
     const paso = t => { const k = Math.min(1, (t - t0) / ms); fn(k); if (k < 1) raf = requestAnimationFrame(paso); else ok(); }; raf = requestAnimationFrame(paso); });
@@ -1760,32 +1762,69 @@ function iniciarTirar() {
     pintar(0); capa.style.height = '0px'; capa.style.clipPath = ''; document.body.style.transformOrigin = ''; txt.textContent = '';
     requestAnimationFrame(() => { document.documentElement.classList.remove('pTira'); PR.activo = false; if (!document.querySelector('header.top').classList.contains('compacto')) tituloEscribir(true); });   // y al terminar se escriben de nuevo
   }
+  // (3.57.12) teletransportación C4: destello con onda de choque en el logo de la barra y en la rueda de arriba
+  const fx = document.createElement('div'); fx.id = 'pFx'; fx.setAttribute('aria-hidden', 'true'); document.documentElement.append(fx);
+  const sinMov = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const destello = (x, y, ida, ms) => {
+    const f = document.createElement('i'), c = document.createElement('b'); f.className = 'pFlash'; c.className = 'pChoque';
+    [f, c].forEach(e => { e.style.left = x.toFixed(1) + 'px'; e.style.top = y.toFixed(1) + 'px'; fx.append(e); });
+    const o = { duration: ms, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' };
+    const a1 = f.animate(ida ? [{ transform: 'scale(.2)', opacity: 0 }, { transform: 'scale(1.1)', opacity: 1, offset: .45 }, { transform: 'scale(.1)', opacity: 0 }]
+      : [{ transform: 'scale(.1)', opacity: 0 }, { transform: 'scale(1.4)', opacity: 1, offset: .4 }, { transform: 'scale(2)', opacity: 0 }], o).finished;
+    const a2 = c.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(' + (ida ? 6 : 8) + ')', opacity: 0 }], Object.assign({}, o, { duration: ms * 1.4 })).finished;
+    return Promise.all([a1, a2]).then(() => { f.remove(); c.remove(); });
+  };
+  let gen = 0;
+  async function teleporte(ida, rapido) {
+    const g = ++gen, vivo = () => g === gen;   // si llega otro (por ejemplo, al tocar la pantalla), este se detiene
+    const lg = document.querySelector('header.top>.logoV'), q = lg && lg.getBoundingClientRect();
+    const L = q && q.width ? { x: q.left + q.width / 2, y: q.top + q.height / 2 } : null, Rr = { x: W / 2, y: parseFloat(sp.style.top) || sup + 48 };
+    const ms = rapido || sinMov() ? 0 : 400, h = document.documentElement;
+    if (ida) {
+      if (ms && L) destello(L.x, L.y, true, ms);
+      h.classList.add('pTele');   // el logo de la barra se va
+      if (ms) await new Promise(ok => setTimeout(ok, ms * .85));
+      if (!vivo()) return;
+      PR.tele = true; pintar(PR.r); sp.classList.add('aparece');
+      if (ms) await destello(Rr.x, Rr.y, false, ms + 20); else sp.classList.remove('aparece');
+    } else {
+      if (ms) destello(Rr.x, Rr.y, true, ms);
+      sp.classList.remove('aparece'); PR.tele = false; pintar(PR.r);
+      if (ms) await new Promise(ok => setTimeout(ok, ms * .85));
+      if (ms && L) destello(L.x, L.y, false, ms + 20);
+      h.classList.remove('pTele');   // el logo vuelve a su sitio
+      if (ms) await new Promise(ok => setTimeout(ok, ms * .6));
+    }
+  }
   async function soltar() {
     if (PR.r >= UMB && !V.cargando) {
       const hold = Math.max(118, sup + 96), r1 = PR.r;
       await correr(380, k => pintar(r1 + (hold - r1) * eio(k)));
+      // (3.57.12, opción C4) el logo destella con una onda de choque y desaparece; arriba otro destello deja la rueda
+      // (3.57.4) si se toca la pantalla o se desplaza mientras se actualiza, el efecto se recoge enseguida
+      let corta = null; const cortado = new Promise(ok => { corta = ok; }); PR.cortar = corta;
+      await Promise.race([teleporte(true), cortado]);
       cargando = true; capa.classList.add('carga'); rayas.forEach(x => { x.style.opacity = ''; }); pintar(PR.r);
       // el borde ondula como una ola mientras se actualiza
       const tA = performance.now(); let vivo = true;
       const mar = () => { if (!vivo && amp <= 0) return; amp = vivo ? Math.min(1, (performance.now() - tA) / 700) : Math.max(0, amp - .06); if (PR.activo && !tira) pintar(PR.r); requestAnimationFrame(mar); };
       requestAnimationFrame(mar);
       // ondas de radar desde el centro del logo de la barra, de óvalo a círculo, hasta cubrir toda la página
-      const o = document.querySelector('header.top>.logoV'), bl = o.getBoundingClientRect(), s = 1 - .03 * cl(PR.r / UMB);
-      const cx = bl.left + bl.width / 2, cy = bl.top + bl.height / 2;
-      onda = { x: W / 2 + (cx - W / 2) / s, y: cy - PR.r };   // en las medidas de la página
-      const D = Math.min(2600, 2 * Math.hypot(Math.max(cx, W - cx), innerHeight - cy) + 40);
+      const cx = W / 2, cy = parseFloat(sp.style.top) || (sup + 48);
+      onda = { x: cx, y: cy };   // desde la rueda, arriba al centro
+      const D = Math.min(3200, 2 * Math.hypot(Math.max(cx, W - cx), Math.max(cy, innerHeight - cy)) + 40);
       [radR, radB].forEach(x => { x.style.setProperty('--D', D.toFixed(0) + 'px'); x.classList.remove('on', 'saliendo'); });
       pintar(PR.r); ondB.classList.add('on'); void radB.offsetWidth;
       radR.classList.add('on'); radB.classList.add('on');   // el mismo cuadro: las dos capas van al compás
       const t0 = Date.now(); PR.cargas = (PR.cargas || 0) + 1;
-      // (3.57.4) si se toca la pantalla o se desplaza mientras se actualiza, el efecto se recoge enseguida
-      let corta = null; const cortado = new Promise(ok => { corta = ok; }); PR.cortar = corta;
       const carga = cargar(true).catch(() => { /* cargar ya avisa */ });
       const rapido = await Promise.race([carga.then(() => new Promise(ok => setTimeout(ok, Math.max(0, 2300 - (Date.now() - t0))))).then(() => false), cortado.then(() => true)]);
       PR.cortar = null;
       vivo = false;
       radR.classList.add('saliendo'); radB.classList.add('saliendo');   // se apagan suave mientras la página sube
       setTimeout(() => { [radR, radB].forEach(x => x.classList.remove('on', 'saliendo')); ondB.classList.remove('on'); onda = null; }, rapido ? 300 : 650);
+      // al terminar, la rueda destella y el logo vuelve a su sitio con su destello
+      await teleporte(false, rapido);
       cargando = false; capa.classList.remove('carga');
       await volver(rapido ? 340 : 600);
     } else await volver(360);

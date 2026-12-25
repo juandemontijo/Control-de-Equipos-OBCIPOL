@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es" data-v="3.57.11">
+<html lang="es" data-v="3.57.12">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -622,9 +622,17 @@ html.pTira #pRef{background:transparent!important}
    pasan por encima de la página (por debajo de la barra) */
 .pRad b{border:0!important;box-shadow:none!important;background:radial-gradient(circle,rgba(255,255,255,0) 56%,rgba(255,255,255,.34) 66%,rgba(255,255,255,.12) 69%,rgba(255,255,255,0) 71%)!important;transform:perspective(520px) rotateX(58deg) scale(.075,.025)}
 #pOndasB .pRad b{background:radial-gradient(circle,rgba(255,255,255,0) 56%,rgba(255,255,255,.3) 66%,rgba(255,255,255,.1) 69%,rgba(255,255,255,0) 71%)!important}
-.pRad.on b{animation-name:pRadar3d!important}
+.pRad.on b{animation-name:pRadar!important}
 @keyframes pRadar3d{0%{transform:perspective(520px) rotateX(58deg) scale(.075,.025);opacity:0}7%{opacity:1}40%{transform:perspective(520px) rotateX(58deg) scale(.56,.38);opacity:.95}75%{transform:perspective(520px) rotateX(58deg) scale(1,.9);opacity:.7}100%{transform:perspective(520px) rotateX(58deg) scale(1.25);opacity:0}}
 #pOndasB{z-index:-1!important}
+/* (3.57.12) opción C4: el logo se teletransporta a la rueda con destellos y ondas de choque; las ondas son planas y salen
+   de la rueda, arriba al centro, así llegan arriba, a los lados y abajo */
+.pRad b{transform:scale(.06,.02)}
+#pFx{position:fixed;left:0;top:0;width:0;height:0;z-index:62;pointer-events:none}
+#pFx .pFlash{position:absolute;width:90px;height:90px;margin:-45px 0 0 -45px;border-radius:50%;opacity:0;background:radial-gradient(circle,rgba(255,255,255,.95),rgba(255,255,255,.4) 35%,rgba(255,255,255,0) 70%)}
+#pFx .pChoque{position:absolute;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;border:2px solid rgba(255,255,255,.9);box-shadow:0 0 10px rgba(255,255,255,.6)}
+html.pTele header.top>.logoV{opacity:0!important;transform:scale(.3)!important;transition:opacity .2s,transform .2s!important}
+#pRef .pSp{transition:opacity .25s}
 header.top>.prog{position:absolute;left:16px;right:16px;bottom:0;height:3.5px;border-radius:3px;overflow:hidden;background:rgba(255,255,255,.2);opacity:0;pointer-events:none;transition:opacity .35s ease}
 header.top>.prog.si{opacity:1}
 header.top>.prog>i{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:3px;background:#fff;box-shadow:0 0 8px rgba(255,255,255,.9)}
@@ -663,7 +671,7 @@ header.top>.prog>i::after{content:"";position:absolute;inset:0;background:linear
 <div class="barraEsp" aria-hidden="true"></div>
 <div class="menu oculto" id="menu" role="menu">
   <button id="mOlvidar" role="menuitem">Olvidar la clave en este equipo</button>
-  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.57.11 · solo lectura · datos cifrados</div>
+  <div class="cu" style="border:0;margin:4px 0 0;font-size:12px">Visor OBCIPOL 3.57.12 · solo lectura · datos cifrados</div>
 </div>
 <main>
   <div id="msg"></div>
