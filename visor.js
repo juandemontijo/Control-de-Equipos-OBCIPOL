@@ -6,7 +6,7 @@
 // (3.55.3) la página y visor.js deben ser de la misma versión: si el teléfono o el navegador guardó uno viejo (la copia
 // para abrir sin señal), se borra esa copia y se recarga una sola vez. Con versiones mezcladas faltaban el filtro de
 // ubicación y el clic en los grupos del mapa.
-const VERSION_JS = '3.57.17';
+const VERSION_JS = '3.57.20';
 (function () {
   const vi = document.documentElement.dataset.v;
   if (!vi || vi.indexOf('__') >= 0 || VERSION_JS.indexOf('__') >= 0 || vi === VERSION_JS) return;
@@ -2136,63 +2136,77 @@ async function arrancar() {
   if (!V.llave) pedirClave();
   cargar();
 }
-/* (3.57.16) logo de la barra: las ondas K4. El óvalo conserva la geometría exacta del logo corporativo (exterior
-   2,6:1 y interior 1,9:1, medidos en el logo); las ondas son copias de esos óvalos: nacen en el ojo, pasan de la forma
-   interior a la exterior y de ahí hasta toda la circunferencia de la esfera, donde se van por detrás. Todo lo fijo se
-   calcula una vez; cada cuadro solo dibuja las ondas (unos 19 000 pixeles a 30 cuadros por segundo). Se detiene con la
-   barra compacta, mientras se desplaza la página, con la app en segundo plano y con «Reducir movimiento» (un cuadro fijo). */
+/* (3.57.19) logo de la barra, opción U2 (contrapunto); (3.57.20) X1: todas las líneas del mismo ancho y blanco, y el
+   interior del óvalo con los mismos rojos de afuera. El óvalo conserva la geometría exacta del logo corporativo
+   (exterior 2,6:1 e interior 1,9:1, medidos en el logo). Afuera, curvas paralelas al borde del
+   óvalo (cada una a la misma distancia de él), delgadas junto al óvalo y más gruesas hacia el borde, que llegan al
+   óvalo y se vuelven a expandir (vaivén de 9 s). Adentro, tres anillos blancos gruesos que se expanden cuando las
+   curvas llegan y se recogen hacia el ojo cuando se alejan; el ojo brilla más cuando llegan. Todo lo fijo se calcula
+   una vez; cada cuadro solo combina (unos 19 000 pixeles a 30 cuadros por segundo). Se detiene con la barra compacta,
+   mientras se desplaza la página, con la app en segundo plano y con «Reducir movimiento» (un cuadro fijo). */
 function logoOndas() {
   const caja = document.querySelector('header.top>.logoV'); if (!caja || caja.querySelector('canvas')) return;
   const cv = document.createElement('canvas'), ctx = cv.getContext && cv.getContext('2d'); if (!ctx) return;
   const S = Math.round(46 * Math.min(3, window.devicePixelRatio || 1)); cv.width = cv.height = S;
   cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border-radius:50%';
-  const EXT = 1.8, AO = .94, BO = AO * 242.5 / 629.5, AI = AO * 424.5 / 629.5, BI = AO * 220.5 / 629.5, PASO = .34, G = .16;
+  const AO = .94, BO = AO * 242.5 / 629.5, AI = AO * 424.5 / 629.5, BI = AO * 220.5 / 629.5, N = 11, ANCHO = .02;   // ANCHO: medio ancho de TODAS las líneas, en pantalla (1 = radio)
   const ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+  const fr = x => x - Math.floor(x);
   const mix = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
   const C1 = [253, 228, 220], C2 = [247, 164, 143], C3 = [238, 106, 70], C4 = [224, 48, 10], C5 = [184, 35, 10], OV1 = [103, 19, 4], OV2 = [201, 52, 21];
   const fondo = y => y > .62 ? mix(C2, C1, ss(.62, .95, y)) : y > .25 ? mix(C3, C2, ss(.25, .62, y)) : y > -.25 ? mix(C4, C3, ss(-.25, .25, y)) : mix(C5, C4, ss(-.85, -.25, y));
-  const bis = (x, y, a0, b0, a1, b1) => { let lo = 0, hi = 1; for (let k = 0; k < 16; k++) { const t = (lo + hi) / 2, a = a0 + (a1 - a0) * t, b = b0 + (b1 - b0) * t; if ((x / a) ** 2 + (y / b) ** 2 > 1) lo = t; else hi = t; } return (lo + hi) / 2; };
-  const campo = (x, y) => { x = Math.abs(x); y = Math.abs(y);
-    const ei = Math.sqrt((x / AI) ** 2 + (y / BI) ** 2); if (ei <= 1) return ei;
-    const eo = Math.sqrt((x / AO) ** 2 + (y / BO) ** 2); if (eo < 1) return 1 + bis(x, y, AI, BI, AO, BO);
-    if (x * x + y * y >= 1) return 2 + EXT; return 2 + EXT * bis(x, y, AO, BO, 1, 1); };
-  const n = S * S, px = 2 / S, F = new Float32Array(n), DU = new Float32Array(n), BASE = new Float32Array(n * 3), SH = new Float32Array(n * 2), AL = new Uint8Array(n);
+  // dentro del óvalo: 0..1 copias del interior, 1..2 de la forma interior a la exterior
+  const campoIn = (x, y) => { x = Math.abs(x); y = Math.abs(y); const ei = Math.sqrt((x / AI) ** 2 + (y / BI) ** 2); if (ei <= 1) return ei;
+    let lo = 0, hi = 1; for (let k = 0; k < 16; k++) { const t = (lo + hi) / 2, a = AI + (AO - AI) * t, b = BI + (BO - BI) * t; if ((x / a) ** 2 + (y / b) ** 2 > 1) lo = t; else hi = t; } return 1 + (lo + hi) / 2; };
+  // distancia al borde del óvalo (las curvas a distancia fija son paralelas a él)
+  const distE = (px, py, a, b) => { px = Math.abs(px); py = Math.abs(py); let tx = .7071, ty = .7071;
+    for (let i = 0; i < 5; i++) { const x = a * tx, y = b * ty, ex = (a * a - b * b) * tx ** 3 / a, ey = (b * b - a * a) * ty ** 3 / b, rx = x - ex, ry = y - ey, qx = px - ex, qy = py - ey, r = Math.hypot(ry, rx), q = Math.hypot(qy, qx) || 1e-9;
+      tx = Math.min(1, Math.max(0, (qx * r / q + ex) / a)); ty = Math.min(1, Math.max(0, (qy * r / q + ey) / b)); const t = Math.hypot(ty, tx); tx /= t; ty /= t; }
+    const d = Math.hypot(px - a * tx, py - b * ty); return (px / a) ** 2 + (py / b) ** 2 < 1 ? -d : d; };
+  const campoOut = (x, y) => Math.max(0, distE(x, y, AO, BO));
+  const n = S * S, px = 2 / S, F = new Float32Array(n), DF = new Float32Array(n), IN = new Uint8Array(n), BASE = new Float32Array(n * 3), SH = new Float32Array(n * 2), AL = new Uint8Array(n), G = new Float32Array(n);
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
     const k = j * S + i, x = (i + .5) / S * 2 - 1, y = -((j + .5) / S * 2 - 1), d2 = x * x + y * y;
-    if (d2 > 1) continue; const z = Math.sqrt(1 - d2), f = campo(x, y);
-    F[k] = f; DU[k] = (Math.max(Math.abs(campo(x + px, y) - f), Math.abs(campo(x, y + px) - f)) + 1e-5) / PASO;
-    let c = f < 2 ? mix(OV1, OV2, ss(.25, -.3, y)) : fondo(y);
-    const dB = (Math.max(Math.abs(campo(x + px, y) - f), Math.abs(campo(x, y + px) - f)) + 1e-5) * 1.2;
-    c = mix(c, [255, 255, 255], Math.max(1 - ss(.012, .012 + dB, Math.abs(f - 1)), 1 - ss(.02, .02 + dB, Math.abs(f - 2))));
-    BASE[k * 3] = c[0]; BASE[k * 3 + 1] = c[1]; BASE[k * 3 + 2] = c[2];
+    if (d2 > 1) continue; const z = Math.sqrt(1 - d2), dentro = (x / AO) ** 2 + (y / BO) ** 2 < 1, c = dentro ? campoIn : campoOut;
+    const f = c(x, y), df = Math.max(Math.abs(c(x + px, y) - f), Math.abs(c(x, y + px) - f)) + 1e-5;
+    IN[k] = dentro ? 1 : 0; F[k] = f; DF[k] = df; G[k] = dentro ? 0 : ANCHO * N;
+    // (3.57.20, opción X1) el interior del óvalo tiene los mismos rojos que afuera; todas las líneas son del mismo blanco y ancho
+    let col = fondo(y);
+    const bO = dentro ? 1 - ss(ANCHO, ANCHO + px * 1.2, Math.abs(f - 2) * px / df) : 1 - ss(ANCHO, ANCHO + px * 1.2, f);
+    col = mix(col, [255, 255, 255], bO);
+    BASE[k * 3] = col[0]; BASE[k * 3 + 1] = col[1]; BASE[k * 3 + 2] = col[2];
     const luz = Math.max(0, -.42 * x + .52 * y + .74 * z); SH[k * 2] = .8 + .27 * luz; SH[k * 2 + 1] = 60 * Math.pow(luz, 30);
     AL[k] = Math.round(255 * ss(1, .97, Math.sqrt(d2)));
   }
   const img = ctx.createImageData(S, S), D = img.data;
+  const vaiven = t => { const ph = fr(t / 9); return ph < .5 ? ss(0, .5, ph) : 1 - ss(.5, 1, ph); };   // 0→1 llegan, 1→0 se expanden
+  const linea = (w, p, du) => { const c = Math.min(1, Math.max(0, (p - Math.abs(w - .5)) / du + .5)), r = ss(.6, .25, du); return c * r + Math.min(1, 2 * p) * (1 - r); };
   const dibujar = t => {
-    const fase = t / 2.2, pul = .5 + .5 * Math.sin(t * 2.4);
+    const v = vaiven(t), av = -2.6 * v, des = .9 * v, pu = .5 + .5 * Math.sin(t * 2.4), e = .75 + .45 * v;
+    const r1 = Math.min(1.9, .38 * e), r2 = Math.min(1.9, .72 * e), r3 = Math.min(1.9, 1.08 * e);
     for (let k = 0; k < n; k++) { const q = k * 4; if (!AL[k]) { D[q + 3] = 0; continue; }
-      const f = F[k], du = DU[k], w = f / PASO - fase, ww = w - Math.floor(w) - .5, res = ss(.6, .25, du);
-      const vive = ss(.05, .2, f) * ss(2 + EXT, 2 + EXT * .93, f);
-      const g0 = f < 2 ? G : .1, L = (Math.min(1, Math.max(0, (g0 - Math.abs(ww)) / du + .5)) * res + Math.min(1, 2 * g0) * (1 - res)) * vive;
-      const est = ww < 0 && ww > -.45 ? Math.pow(1 + ww / .45, 3) * .3 * vive * res : 0;
-      const nuc = 1 - ss(.06, .16 + .06 * pul, f), halo = (1 - ss(0, .45, f)) * (.25 + .45 * pul) * .5;
-      let r = BASE[k * 3], g = BASE[k * 3 + 1], b = BASE[k * 3 + 2];
-      r += (255 - r) * est; g += (236 - g) * est; b += (226 - b) * est;
-      const m = Math.max(L, nuc); r += (255 - r) * m; g += (255 - g) * m; b += (255 - b) * m;
-      r += (255 - r) * halo; g += (240 - g) * halo; b += (232 - b) * halo;
+      const f = F[k], df = DF[k]; let r = BASE[k * 3], g = BASE[k * 3 + 1], b = BASE[k * 3 + 2], L;
+      if (IN[k]) {
+        const esc = px / df, w = ANCHO + px * 1.2; L = Math.max(1 - ss(ANCHO, w, Math.abs(f - r1) * esc), 1 - ss(ANCHO, w, Math.abs(f - r2) * esc), 1 - ss(ANCHO, w, Math.abs(f - r3) * esc));
+        const ojo = 1 - ss(.05, .14 + .08 * des + .03 * pu, f); L = Math.max(L, ojo);
+        r += (255 - r) * L; g += (255 - g) * L; b += (255 - b) * L;
+        const h = Math.min(1, (1 - ss(0, .6 + .5 * des, f)) * (.35 + .4 * des)); r += (255 - r) * h; g += (252 - g) * h; b += (246 - b) * h;
+      } else {
+        const ww = f * N - av; L = linea(ww - Math.floor(ww), G[k], df * N);
+        r += (255 - r) * L; g += (255 - g) * L; b += (255 - b) * L;
+      }
       const sh = SH[k * 2], sp = SH[k * 2 + 1];
       D[q] = Math.min(255, r * sh + sp); D[q + 1] = Math.min(255, g * sh + sp); D[q + 2] = Math.min(255, b * sh + sp); D[q + 3] = AL[k]; }
     ctx.putImageData(img, 0, 0); };
   caja.classList.add('ondas'); caja.appendChild(cv);
   const quieto = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   let t = 0, ult = 0;
-  dibujar(1.1);
+  dibujar(4.5);
   if (quieto) return;
   const h = document.querySelector('header.top'), de = document.documentElement;
   const paso = now => { requestAnimationFrame(paso);
     if (document.hidden || h.classList.contains('compacto') || de.classList.contains('desplazando') || de.classList.contains('pTele')) { ult = now; return; }
-    const dt = now - ult; if (dt < 32) return; t += Math.min(.1, dt / 1000); ult = now; dibujar(t + 1.1); };
+    const dt = now - ult; if (dt < 32) return; t += Math.min(.1, dt / 1000); ult = now; dibujar(t + 4.5); };
   requestAnimationFrame(paso);
 }
 
