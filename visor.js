@@ -6,7 +6,7 @@
 // (3.55.3) la página y visor.js deben ser de la misma versión: si el teléfono o el navegador guardó uno viejo (la copia
 // para abrir sin señal), se borra esa copia y se recarga una sola vez. Con versiones mezcladas faltaban el filtro de
 // ubicación y el clic en los grupos del mapa.
-const VERSION_JS = '3.57.24';
+const VERSION_JS = '3.57.26';
 (function () {
   const vi = document.documentElement.dataset.v;
   if (!vi || vi.indexOf('__') >= 0 || VERSION_JS.indexOf('__') >= 0 || vi === VERSION_JS) return;
@@ -2072,6 +2072,41 @@ async function arrancar() {
     pintarLogo(logoAct);
     logoCuadro = logoAct === logoMeta ? 0 : requestAnimationFrame(pasoLogo);
   };
+  // (3.57.25) efecto «genio suave» (C1): con la barra compacta, cada cuadro de equipo que llega a ella se estrecha un poco
+  // hacia arriba y se desvanece despacio al entrar. El efecto empieza 170 px antes de la barra y cada cuadro sigue su meta
+  // con un suavizado (~90 ms), así el movimiento es continuo aunque el dedo dé saltos. Primero se leen las posiciones
+  // (offsetTop no cambia con transform) y luego se escribe, para no forzar el diseño en cada cuadro.
+  const ZONA_G = 170, conGenio = new Map();   // cuadro → avance actual (0 lejos … 1 dentro de la barra)
+  let genioActivo = false, genioCuadro = 0, genioT = 0;
+  const topAbs = el => { let t = 0; for (let n = el; n; n = n.offsetParent) t += n.offsetTop; return t; };
+  const ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+  const genioLimpiar = el => { el.style.transform = el.style.clipPath = el.style.opacity = el.style.transformOrigin = ''; conGenio.delete(el); };
+  const genioPaso = t => {
+    genioCuadro = 0;
+    const dt = genioT ? Math.min(50, t - genioT) : 16; genioT = t;
+    const y = window.scrollY || document.documentElement.scrollTop, fondoB = barra.getBoundingClientRect().bottom, metas = new Map();
+    if (genioActivo && !sinMov) document.querySelectorAll('#lista .eq').forEach(el => {
+      const top = topAbs(el) - y;
+      if (top > fondoB + ZONA_G + 40 || top + el.offsetHeight < -40) return;
+      metas.set(el, Math.min(1, Math.max(0, (fondoB + ZONA_G - top) / ZONA_G)));
+    });
+    metas.forEach((m, el) => { if (!conGenio.has(el)) conGenio.set(el, m); });
+    let mueve = false;
+    conGenio.forEach((act, el) => {
+      const meta = metas.has(el) ? metas.get(el) : 0;
+      let p = act + (meta - act) * (1 - Math.exp(-dt / 90));
+      if (Math.abs(meta - p) < 0.002) p = meta; else mueve = true;
+      if (p <= 0 && meta <= 0) { genioLimpiar(el); return; }
+      conGenio.set(el, p);
+      const e = p * p * (3 - 2 * p), k = 0.55;
+      el.style.transformOrigin = '50% 0';
+      el.style.transform = 'translateY(' + (-10 * k * e).toFixed(2) + 'px) scale(' + (1 - .18 * k * e).toFixed(4) + ',' + (1 - .08 * k * e).toFixed(4) + ')';
+      el.style.clipPath = 'polygon(' + (7 * k * e).toFixed(2) + '% 0,' + (100 - 7 * k * e).toFixed(2) + '% 0,100% 100%,0 100%)';
+      el.style.opacity = (1 - ss(.25, 1, p)).toFixed(3);
+    });
+    if (mueve) genioCuadro = requestAnimationFrame(genioPaso); else genioT = 0;
+  };
+  const genio = activo => { genioActivo = activo; if (!genioCuadro) genioCuadro = requestAnimationFrame(genioPaso); };
   const vidrio = () => {
     cuadro = 0;
     const y = window.scrollY || document.documentElement.scrollTop;
@@ -2096,6 +2131,7 @@ async function arrancar() {
       const d = q.getBoundingClientRect().top - barra.getBoundingClientRect().bottom;
       q.style.opacity = c ? '0' : Math.min(1, Math.max(0.15, d / 70)).toFixed(2);
     }
+    genio(c);
     if (c !== compacto) {
       compacto = c;
       barra.classList.toggle('compacto', c);
