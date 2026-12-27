@@ -6,7 +6,7 @@
 // (3.55.3) la página y visor.js deben ser de la misma versión: si el teléfono o el navegador guardó uno viejo (la copia
 // para abrir sin señal), se borra esa copia y se recarga una sola vez. Con versiones mezcladas faltaban el filtro de
 // ubicación y el clic en los grupos del mapa.
-const VERSION_JS = '3.57.26';
+const VERSION_JS = '3.57.28';
 (function () {
   const vi = document.documentElement.dataset.v;
   if (!vi || vi.indexOf('__') >= 0 || VERSION_JS.indexOf('__') >= 0 || vi === VERSION_JS) return;
@@ -231,10 +231,18 @@ async function aterrizar(modo) {
     const a = el.getBoundingClientRect(), b = t.getBoundingClientRect();
     const dx = (b.left + b.width / 2) - (a.left + a.width / 2), dy = (b.top + b.height / 2) - (a.top + a.height / 2), s = b.width / (el.offsetWidth || a.width);   // ancho sin la escala del «recoge»
     return el.animate([{ transform: getComputedStyle(el).transform === 'none' ? 'none' : getComputedStyle(el).transform }, { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + s + ')' }],
-      { duration: 750, easing: 'cubic-bezier(.6,0,.25,1)', fill: 'forwards' }).finished;
+      { duration: 750, easing: 'cubic-bezier(.6,0,.25,1)', fill: 'forwards' });
   };
+  // (3.57.28) en el iPhone, la primera vez que se abre, la animación podía quedarse detenida (la página aún no estaba
+  // a la vista) y el logo quedaba encima de la barra: se espera a que la página se vea y a que el logo y el lema
+  // estén cargados antes de medir, y si la animación no termina a tiempo se termina a la fuerza
+  const listo = el => !el || el.complete !== false ? Promise.resolve() : new Promise(ok => { el.addEventListener('load', ok, { once: true }); el.addEventListener('error', ok, { once: true }); });
+  const visible = () => document.visibilityState !== 'hidden' ? Promise.resolve() : new Promise(ok => { const f = () => { if (document.visibilityState !== 'hidden') { document.removeEventListener('visibilitychange', f); ok(); } }; document.addEventListener('visibilitychange', f); });
+  await Promise.race([Promise.all([visible(), listo(tOv.querySelector('img')), listo(tLe), document.fonts ? document.fonts.ready : null]), new Promise(ok => setTimeout(ok, 1500))]);
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   ARR.volando = true;
-  const vuelo = ir(v.ov, tOv);   // mide el destino antes de que el visor empiece a acercarse
+  const anim = ir(v.ov, tOv);   // mide el destino antes de que el visor empiece a acercarse
+  const vuelo = Promise.race([anim.finished, new Promise(ok => setTimeout(ok, 1300))]).then(() => { try { anim.finish(); } catch (e) { /* ya terminó */ } });
   if (v.fondo) { v.el.classList.add('sale'); const vd = $('vDatos'); vd.classList.remove('zoomEntra'); void vd.offsetWidth; vd.classList.add('zoomEntra'); }
   await vuelo.catch(() => {});
   ARR.volando = false;
@@ -264,7 +272,15 @@ function vueloCancelar() {
   const v = ARR.vuelo; if (!v || v.fondo) return;
   v.el.remove(); if (v.img) v.img.style.visibility = ''; $('vEntrada').classList.remove('saliendo'); document.querySelectorAll('.sinLema').forEach(x => x.classList.remove('sinLema')); ARR.vuelo = null;
 }
-setTimeout(() => { if (document.getElementById('arranque')) aterrizar('nada'); }, 9000);   // nunca se queda esperando
+// nunca se queda esperando; (3.57.28) y si el vuelo quedó a medias, se quita la entrada a la fuerza
+function arranqueForzar() {
+  const el = document.getElementById('arranque'); if (!el) return;
+  if (!ARR.vuelo || !ARR.vuelo.saliendo) { aterrizar('nada'); return; }
+  el.remove(); ARR.vuelo = null; ARR.volando = false;
+  document.querySelectorAll('.llega').forEach(x => x.classList.remove('llega')); document.querySelectorAll('.sinLema').forEach(x => x.classList.remove('sinLema'));
+}
+setTimeout(arranqueForzar, 9000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && document.getElementById('arranque') && performance.now() > 6000) setTimeout(arranqueForzar, 2500); });
 // ------------------------------------------------------------------ pantallas
 function pedirClave(txt) {
   $('vDatos').classList.add('oculto'); $('btnAct').classList.add('oculto'); $('btnMenu').classList.add('oculto'); $('btnVista').classList.add('oculto');
@@ -599,38 +615,110 @@ function usoEn(e, r) {
   (e.uso || []).forEach(x => { if (x && x.f >= r[0] && x.f <= r[1] && !x.x && x.v > 0) { s += x.v; d++; } });
   return { s, d };
 }
-// (3.55.2) municipio de la ubicación de un equipo, para filtrar por ubicación: «COL - BARRANCABERMEJA (SAN) - …» (GPS),
-// «Cl. 37 # 64-29, Barrancabermeja, Santander, Colombia» (Caterpillar) o lo escrito en el libro («BARRANCABERMEJA»)
-const SIN_UBI = '~sin';
-function lugarDe(e) {
-  let t = String((e.ubic && e.ubic.texto) || e.ubicManual || '').replace(/\s+/g, ' ').trim();
-  if (!t) return '';
-  let m = t.match(/COL\s*-\s*([^()\-]+?)\s*\(/i);
-  if (m) t = m[1];
-  else if (t.indexOf(',') >= 0) {
-    const p = t.split(',').map(x => x.trim()).filter(Boolean);
-    if (p.length && /^colombia$/i.test(p[p.length - 1])) p.pop();
-    t = p.length >= 3 ? p[p.length - 2] : p.length === 2 ? (/\d/.test(p[0]) ? p[1] : p[0]) : p[0] || '';
-  }
-  t = t.replace(/\s*\(.*$/, '').replace(/\bFecha GPS.*$/i, '').trim();
-  return t.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase());
+// (3.57.27) ubicación de un equipo como ciudad y departamento, para el filtro de ubicación: se agrupan las mismas ciudades
+// aunque vengan escritas distinto (GPS de WideTech «COL - BARRANCABERMEJA (SAN) - …», ADMINSAT/Google «687037
+// Barrancabermeja, Colombia», Caterpillar «Cl. 37 # 64-29, Barrancabermeja, Santander, Colombia» o lo escrito en el libro)
+const DEP_COD = { AMA: 'Amazonas', ANT: 'Antioquia', ARA: 'Arauca', ATL: 'Atlántico', BOL: 'Bolívar', BOY: 'Boyacá', CAL: 'Caldas', CAQ: 'Caquetá', CAS: 'Casanare', CAU: 'Cauca', CES: 'Cesar', CHO: 'Chocó', COR: 'Córdoba', CUN: 'Cundinamarca', DC: 'Bogotá D.C.', GUA: 'Guainía', GUV: 'Guaviare', HUI: 'Huila', LAG: 'La Guajira', GUJ: 'La Guajira', MAG: 'Magdalena', MET: 'Meta', NAR: 'Nariño', NSA: 'Norte de Santander', NDS: 'Norte de Santander', PUT: 'Putumayo', QUI: 'Quindío', RIS: 'Risaralda', SAP: 'San Andrés y Providencia', SAN: 'Santander', SUC: 'Sucre', TOL: 'Tolima', VAC: 'Valle del Cauca', VAL: 'Valle del Cauca', VAU: 'Vaupés', VID: 'Vichada' };
+// los dos primeros dígitos del código postal son los del departamento (DANE)
+const DEP_POSTAL = { '05': 'Antioquia', '08': 'Atlántico', '11': 'Bogotá D.C.', '13': 'Bolívar', '15': 'Boyacá', '17': 'Caldas', '18': 'Caquetá', '19': 'Cauca', '20': 'Cesar', '23': 'Córdoba', '25': 'Cundinamarca', '27': 'Chocó', '41': 'Huila', '44': 'La Guajira', '47': 'Magdalena', '50': 'Meta', '52': 'Nariño', '54': 'Norte de Santander', '63': 'Quindío', '66': 'Risaralda', '68': 'Santander', '70': 'Sucre', '73': 'Tolima', '76': 'Valle del Cauca', '81': 'Arauca', '85': 'Casanare', '86': 'Putumayo', '88': 'San Andrés y Providencia', '91': 'Amazonas', '94': 'Guainía', '95': 'Guaviare', '97': 'Vaupés', '99': 'Vichada' };
+const DEP_NOMBRES = [...new Set(Object.values(DEP_COD))].concat(['Valle', 'Guajira', 'Bogotá', 'San Andrés']);
+// ciudades frecuentes: nombre con tildes y su departamento (cuando el texto no lo trae)
+const CIUDADES = { barrancabermeja: ['Barrancabermeja', 'Santander'], bucaramanga: ['Bucaramanga', 'Santander'], 'puerto wilches': ['Puerto Wilches', 'Santander'], 'sabana de torres': ['Sabana de Torres', 'Santander'], 'san vicente de chucuri': ['San Vicente de Chucurí', 'Santander'], giron: ['Girón', 'Santander'], floridablanca: ['Floridablanca', 'Santander'], piedecuesta: ['Piedecuesta', 'Santander'], cimitarra: ['Cimitarra', 'Santander'], 'puerto parra': ['Puerto Parra', 'Santander'], 'el carmen de chucuri': ['El Carmen de Chucurí', 'Santander'],
+  cicuco: ['Cicuco', 'Bolívar'], cartagena: ['Cartagena', 'Bolívar'], mompox: ['Mompox', 'Bolívar'], 'santa rosa del sur': ['Santa Rosa del Sur', 'Bolívar'], 'san pablo': ['San Pablo', 'Bolívar'], cantagallo: ['Cantagallo', 'Bolívar'], magangue: ['Magangué', 'Bolívar'],
+  tierralta: ['Tierralta', 'Córdoba'], monteria: ['Montería', 'Córdoba'], riohacha: ['Riohacha', 'La Guajira'], maicao: ['Maicao', 'La Guajira'], sincelejo: ['Sincelejo', 'Sucre'], corozal: ['Corozal', 'Sucre'],
+  bogota: ['Bogotá', 'Bogotá D.C.'], 'bogota dc': ['Bogotá', 'Bogotá D.C.'], gachala: ['Gachalá', 'Cundinamarca'], choconta: ['Chocontá', 'Cundinamarca'], mosquera: ['Mosquera', 'Cundinamarca'], funza: ['Funza', 'Cundinamarca'], soacha: ['Soacha', 'Cundinamarca'], cota: ['Cota', 'Cundinamarca'],
+  medellin: ['Medellín', 'Antioquia'], yondo: ['Yondó', 'Antioquia'], 'puerto berrio': ['Puerto Berrío', 'Antioquia'], 'puerto nare': ['Puerto Nare', 'Antioquia'], 'puerto triunfo': ['Puerto Triunfo', 'Antioquia'], remedios: ['Remedios', 'Antioquia'], segovia: ['Segovia', 'Antioquia'],
+  aguachica: ['Aguachica', 'Cesar'], 'san alberto': ['San Alberto', 'Cesar'], valledupar: ['Valledupar', 'Cesar'], 'san martin': ['San Martín', 'Cesar'], gamarra: ['Gamarra', 'Cesar'],
+  cucuta: ['Cúcuta', 'Norte de Santander'], ocana: ['Ocaña', 'Norte de Santander'], barranquilla: ['Barranquilla', 'Atlántico'], 'santa marta': ['Santa Marta', 'Magdalena'], cali: ['Cali', 'Valle del Cauca'], buenaventura: ['Buenaventura', 'Valle del Cauca'],
+  ibague: ['Ibagué', 'Tolima'], mariquita: ['Mariquita', 'Tolima'], honda: ['Honda', 'Tolima'], victoria: ['Victoria', 'Caldas'], 'la dorada': ['La Dorada', 'Caldas'], manizales: ['Manizales', 'Caldas'],
+  villavicencio: ['Villavicencio', 'Meta'], 'puerto gaitan': ['Puerto Gaitán', 'Meta'], yopal: ['Yopal', 'Casanare'], aguazul: ['Aguazul', 'Casanare'], neiva: ['Neiva', 'Huila'], tunja: ['Tunja', 'Boyacá'], 'puerto boyaca': ['Puerto Boyacá', 'Boyacá'], sogamoso: ['Sogamoso', 'Boyacá'], duitama: ['Duitama', 'Boyacá'],
+  pereira: ['Pereira', 'Risaralda'], armenia: ['Armenia', 'Quindío'], pasto: ['Pasto', 'Nariño'], popayan: ['Popayán', 'Cauca'], quibdo: ['Quibdó', 'Chocó'], arauca: ['Arauca', 'Arauca'], mocoa: ['Mocoa', 'Putumayo'], florencia: ['Florencia', 'Caquetá'],
+  providencia: ['Providencia', 'San Andrés y Providencia'], claremont: ['Providencia', 'San Andrés y Providencia'], 'san andres': ['San Andrés', 'San Andrés y Providencia'] };
+const PAISES = { peru: 'Perú', venezuela: 'Venezuela', ecuador: 'Ecuador', panama: 'Panamá', mexico: 'México', chile: 'Chile', brasil: 'Brasil' };
+const sinTilde = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+const tituloLugar = s => s.toLowerCase().replace(/(^|[\s(-])\S/g, c => c.toUpperCase()).replace(/\b(De|Del|La|Las|Los|Y|El)\b/g, (w, _, i) => i ? w.toLowerCase() : w);
+function depNombre(s) { const n = sinTilde(s); if (!n) return ''; const d = DEP_NOMBRES.find(x => sinTilde(x) === n); return d ? (DEP_COD[Object.keys(DEP_COD).find(k => sinTilde(DEP_COD[k]).startsWith(sinTilde(d)))] || d) : ''; }
+// ciudad: con tildes si es conocida; el departamento, el que trae el texto o el de la tabla
+function ciudadDep(c, d) {
+  c = String(c || '').replace(/^\s*cruce\s+/i, '').trim(); let k = sinTilde(c), t = CIUDADES[k];
+  if (!t) { const w = k.split(' '); for (let i = 1; i < w.length && !t; i++) t = CIUDADES[w.slice(i).join(' ')]; }   // «Claremont Providencia»
+  if (!c) return null;
+  return { c: t ? t[0] : tituloLugar(c), d: d || (t ? t[1] : '') };
 }
-const claveLugar = e => { const l = lugarDe(e); return l ? norm(l) : SIN_UBI; };
+const LUGAR_MEMO = new Map();
+function lugarInfo(e) {
+  const t0 = String((e && e.ubic && e.ubic.texto) || (e && e.ubicManual) || '');
+  if (LUGAR_MEMO.has(t0)) return LUGAR_MEMO.get(t0);
+  const r = lugarLeer(t0); if (LUGAR_MEMO.size > 2000) LUGAR_MEMO.clear(); LUGAR_MEMO.set(t0, r); return r;
+}
+function lugarLeer(t0) {
+  let t = t0.split(/\r?\n|\|/)[0].replace(/\bFecha GPS.*$/i, '').replace(/\s+/g, ' ').trim();
+  if (!t) return null;
+  let m = t.match(/^COL\s*-\s*(.+?)\s*\(\s*([A-Za-z]{2,3})\s*\)/i);   // WideTech: «COL - CIUDAD (DEP) - …»
+  if (m) return ciudadDep(m[1], DEP_COD[m[2].toUpperCase()] || '');
+  m = t.match(/^COL\s+(.+)$/i);   // la misma, sin guiones ni paréntesis: «COL BARRANCABERMEJA SAN LOS LAURELES …»
+  if (m) { const w = m[1].split(' '); const i = w.findIndex((x, j) => j > 0 && DEP_COD[x.toUpperCase()]); if (i > 0) return ciudadDep(w.slice(0, i).join(' '), DEP_COD[w[i].toUpperCase()]); }
+  let s = t.replace(/[,\s]*\bcolombia\s*$/i, '').trim();
+  const pais = PAISES[sinTilde(s).split(' ').pop()] && sinTilde(s).split(' ').length <= 2 ? PAISES[sinTilde(s).split(' ').pop()] : '';
+  if (pais) return { o: pais, g: 'Fuera de Colombia' };
+  let dep = '';
+  m = s.match(/\b(\d{6})\s+([^,\d][^,]*)/);   // código postal: «687037 Barrancabermeja», «680003 Bucaramanga»
+  if (m) { dep = DEP_POSTAL[m[1].slice(0, 2)] || ''; s = m[2]; }
+  else if (s.indexOf(',') >= 0) {   // «Cl. 37 # 64-29, Barrancabermeja, Santander»
+    const p = s.split(',').map(x => x.trim()).filter(Boolean);
+    const dl = depNombre(p[p.length - 1]); if (dl && p.length > 1) { dep = dl; p.pop(); }
+    s = p.length ? p[p.length - 1] : ''; if (/\d/.test(s) && p.length > 1) s = p[p.length - 2];
+  }
+  // el departamento escrito al final: «Gachala - Cundinamarca», «Claremont - Providencia San Andres y Providencia»
+  const n = sinTilde(s);
+  const fin = DEP_NOMBRES.map(x => sinTilde(x)).sort((a, b) => b.length - a.length).find(x => n === x || n.endsWith(' ' + x));
+  if (fin && !(n === fin && CIUDADES[n])) {
+    const dl = depNombre(fin) || DEP_NOMBRES.find(x => sinTilde(x) === fin); dep = dep || dl;
+    const resto = s.slice(0, s.length - fin.length).replace(/[\s-]+$/, '').trim();
+    const piezas = resto.split(/\s+-\s+/).filter(Boolean); s = piezas.length ? piezas[piezas.length - 1] : '';
+    if (!s) return dep ? { c: '', d: dep } : null;
+  } else if (/\s+-\s+/.test(s)) { const p = s.split(/\s+-\s+/); const dl = depNombre(p[p.length - 1]); if (dl) { dep = dep || dl; p.pop(); } s = p[p.length - 1]; }
+  if (/\d/.test(s) && !CIUDADES[sinTilde(s)]) s = s.replace(/^[^,]*?\d[\d\s#.-]*\s+/, '');
+  const r = ciudadDep(s, dep);
+  if (r && !r.d && !CIUDADES[sinTilde(s)] && !m) return { o: s === s.toUpperCase() ? tituloLugar(s) : s.charAt(0).toUpperCase() + s.slice(1), g: 'Otros' };   // «VENDIDA», «Instalado en …»
+  return r;
+}
+const SIN_UBI = '~sin';
+// la ciudad (o el lugar) de un equipo, para mostrar
+function lugarDe(e) { const i = lugarInfo(e); return !i ? '' : i.c || i.d || i.o || ''; }
+// clave del filtro: «c:departamento|ciudad», «o:lugar» o «~sin»; «d:departamento» elige todo el departamento
+const claveLugar = e => { const i = lugarInfo(e); if (!i) return SIN_UBI; return i.o ? 'o:' + sinTilde(i.o) : 'c:' + sinTilde(i.d) + '|' + sinTilde(i.c); };
+const enLugar = (e, ubi) => { const k = claveLugar(e); return ubi.startsWith('d:') ? k.startsWith('c:' + ubi.slice(2) + '|') : k === ubi; };
 function pintarUbicaciones() {
   const sel = $('fUbi'); if (!sel) return;
-  const cat = $('fCat').value, sit = $('fSit').value, n = {}, nombre = {};
+  const cat = $('fCat').value, sit = $('fSit').value, G = {}, otros = {};   // G[depto] = {n, nombre, ciudades: {clave: {n, nombre}}}
+  let nSin = 0;
   for (const e of V.datos.equipos) {
     if ((cat && e.categoria !== cat) || (sit && e.situacion !== sit)) continue;
-    const k = claveLugar(e); n[k] = (n[k] || 0) + 1; if (!nombre[k]) nombre[k] = k === SIN_UBI ? 'Sin ubicación' : lugarDe(e);
+    const i = lugarInfo(e);
+    if (!i) { nSin++; continue; }
+    if (i.o) { const g = otros[i.g] = otros[i.g] || {}, k = 'o:' + sinTilde(i.o); g[k] = g[k] || { n: 0, nombre: i.o }; g[k].n++; continue; }
+    const dk = sinTilde(i.d), d = G[dk] = G[dk] || { n: 0, nombre: i.d || 'Sin departamento', c: {} }, k = 'c:' + dk + '|' + sinTilde(i.c);
+    d.n++; d.c[k] = d.c[k] || { n: 0, nombre: i.c ? i.c + (i.d && i.c !== 'Bogotá' ? ', ' + i.d : '') : 'Todo ' + i.d }; d.c[k].n++;
   }
-  const ks = Object.keys(n).sort((a, b) => (a === SIN_UBI) - (b === SIN_UBI) || n[b] - n[a] || a.localeCompare(b));
+  const orden = o => Object.keys(o).sort((a, b) => (o[b].n - o[a].n) || o[a].nombre.localeCompare(o[b].nombre));
+  const op = (v, t, n) => '<option value="' + esc(v) + '">' + esc(t) + ' (' + n + ')</option>', ks = [];
+  let h = '<option value="">Todas las ubicaciones</option>';
+  for (const dk of orden(G)) {
+    const d = G[dk], cs = orden(d.c);
+    h += '<optgroup label="' + esc(d.nombre) + '">';
+    if (cs.length > 1 && dk) { h += op('d:' + dk, 'Todo ' + d.nombre, d.n); ks.push('d:' + dk); }
+    cs.forEach(k => { h += op(k, d.c[k].nombre, d.c[k].n); ks.push(k); });
+    h += '</optgroup>';
+  }
+  for (const g of ['Fuera de Colombia', 'Otros']) if (otros[g]) { h += '<optgroup label="' + g + '">' + orden(otros[g]).map(k => { ks.push(k); return op(k, otros[g][k].nombre, otros[g][k].n); }).join('') + '</optgroup>'; }
+  if (nSin) { h += op(SIN_UBI, 'Sin ubicación', nSin); ks.push(SIN_UBI); }
   const v = sel.value;
-  const h = '<option value="">Todas las ubicaciones</option>' + ks.map(k => '<option value="' + esc(k) + '">' + esc(nombre[k]) + ' (' + n[k] + ')</option>').join('');
   if (sel.dataset.h !== h) { sel.innerHTML = h; sel.dataset.h = h; sel.value = ks.includes(v) ? v : ''; }
 }
 function filtrados() {
   const q = norm($('q').value), cat = $('fCat').value, sit = $('fSit').value, tipo = V.tipo || '', r = rangoOper($('fOper').value), ubi = ($('fUbi') || {}).value || '';
-  return V.datos.equipos.filter(e => (!cat || e.categoria === cat) && (!sit || e.situacion === sit) && (!tipo || tipoClave(e) === tipo) && (!V.sem || e.semaforo === V.sem) && (!q || textoBusqueda(e).indexOf(q) >= 0) && (!r || usoEn(e, r).s > 0) && (!ubi || claveLugar(e) === ubi));
+  return V.datos.equipos.filter(e => (!cat || e.categoria === cat) && (!sit || e.situacion === sit) && (!tipo || tipoClave(e) === tipo) && (!V.sem || e.semaforo === V.sem) && (!q || textoBusqueda(e).indexOf(q) >= 0) && (!r || usoEn(e, r).s > 0) && (!ubi || enLugar(e, ubi)));
 }
 const OPER_TXT = { hoy: 'Operaron hoy', semana: 'Operaron en los últimos 7 días', mes: 'Operaron este mes' };
 function pintarConsol(l) {
@@ -1753,6 +1841,13 @@ function progFin() {
 // como goma; en el rojo aparece la rueda de carga de iOS en blanco. Al soltar pasado el punto se queda abierta con la
 // rueda girando, la barra de progreso y ondas de radar que salen del logo de la barra hacia toda la página.
 const PR = { activo: false, r: 0 };
+// (3.57.27) solo en pantallas táctiles: en el computador se actualiza con el botón o con el del navegador
+const pantallaTactil = () => { try { return matchMedia('(any-pointer: coarse)').matches || (navigator.maxTouchPoints || 0) > 0; } catch (e) { return false; } };
+// (3.57.28) en pantallas táctiles no se muestra el botón de actualizar (se baja la página con el dedo): html.tactil
+const marcarTactil = () => document.documentElement.classList.toggle('tactil', pantallaTactil());
+marcarTactil();
+try { matchMedia('(any-pointer: coarse)').addEventListener('change', marcarTactil); } catch (e) { /* navegador viejo */ }
+addEventListener('touchstart', () => { if (!document.documentElement.classList.contains('tactil')) document.documentElement.classList.add('tactil'); }, { passive: true, once: true });
 function prSup() { const d = document.createElement('div'); d.style.cssText = 'position:fixed;top:0;height:0;padding-top:env(safe-area-inset-top,0px);visibility:hidden'; document.body.appendChild(d); const v = d.offsetHeight || parseFloat(getComputedStyle(d).paddingTop) || 0; d.remove(); return v; }
 function iniciarTirar() {
   const capa = document.createElement('div'); capa.id = 'pRef'; capa.setAttribute('aria-hidden', 'true');
@@ -1764,14 +1859,20 @@ function iniciarTirar() {
   const radB = document.createElement('div'); radB.className = 'pRad'; radB.innerHTML = '<b></b><b></b><b></b>'; ondB.append(radB);
   document.documentElement.append(ondB);   // (3.57.11) una sola capa de ondas sobre el fondo de la ventana, detrás de la página
   document.documentElement.append(capa);
+  // (3.57.27) T1: la rueda aparece en el sitio del logo, en la capa de los destellos (sin recorte)
+  const fxCapa = document.createElement('div'); fxCapa.id = 'pFx'; fxCapa.setAttribute('aria-hidden', 'true'); document.documentElement.append(fxCapa);
+  fxCapa.append(capa.querySelector('.pSp'));
   const ease = k => 1 - Math.pow(1 - k, 3), eio = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
   const cl = v => Math.max(0, Math.min(1, v));
   let sup = 0, UMB = 82, MAX = 165, aMax = 60, W = 0, onda = null, y0 = null, x0 = 0, tira = false, raf = 0, cargando = false, amp = 0;
   // (3.57.9) el borde de goma; mientras se actualiza ondula como una ola de mar (amp de 0 a 1)
   const borde = (x, a, t) => { const u = W ? x / W : 0; let y = a * ((1 - u) * (1 - u) + u * u - 1.8 * u * (1 - u));
     if (amp > 0) y += amp * 6 * Math.sin(2 * Math.PI * x / 150 - t * 3.2) * (.4 + .6 * Math.sin(Math.PI * u)); return y; };
-  const res = d => MAX * (1 - Math.exp(-d / 140));
-  const txt = capa.querySelector('.pTxt'), sp = capa.querySelector('.pSp'), rayas = [...sp.children];
+  const res = d => MAX * (1 - Math.exp(-d / 95));
+  const txt = capa.querySelector('.pTxt'), sp = fxCapa.querySelector('.pSp'), rayas = [...sp.children];
+  // centro del logo de la barra (con la página bajada); la rueda y las ondas salen de ahí
+  const logoCentro = () => { const lg = document.querySelector('header.top>.logoV'), q = lg && lg.getBoundingClientRect();
+    return q && q.width ? { x: q.left + q.width / 2, y: q.top + q.height / 2 } : { x: W / 2, y: sup + 48 }; };
   const pintar = r => {
     PR.r = r; const k = cl(r / UMB), a = Math.min(aMax, r * .42), s = 1 - .03 * k, x0c = W / 2 * (1 - s), x1c = W - x0c;
     const b = document.body;
@@ -1789,21 +1890,22 @@ function iniciarTirar() {
     // rueda de carga en el centro del hueco: las rayitas aparecen una por una al arrastrar
     const cy = Math.max(sup + 24, sup + (r - sup) / 2 + 2);
     // (3.57.12) la rueda solo aparece cuando el logo se teletransporta (al soltar); mientras se arrastra no se ve
-    sp.style.top = cy.toFixed(1) + 'px'; sp.style.opacity = PR.tele ? 1 : 0;
-    sp.style.transform = 'scale(' + (.8 + .2 * k).toFixed(3) + ')';
+    const lgR = logoCentro();
+    sp.style.left = lgR.x.toFixed(1) + 'px'; sp.style.top = lgR.y.toFixed(1) + 'px'; sp.style.opacity = PR.tele ? 1 : 0;
+    sp.style.transform = 'scale(.74)';   // del tamaño del logo
     if (!cargando) rayas.forEach((x, i) => { x.style.opacity = k * 12 > i ? 1 : 0; });
     txt.style.top = (cy - 8) + 'px'; txt.textContent = !cargando && !PR.tele && r >= UMB ? 'Suelte para actualizar' : '';
     txt.style.opacity = txt.textContent && cy + 10 < r ? 1 : 0;
     // las ondas siguen al logo de la barra (en la página, que se angosta): la capa del rojo se deforma igual
     // (3.57.12) las ondas salen de la rueda, arriba al centro, y la siguen mientras la página sube
-    if (onda) radB.style.transform = radR.style.transform = 'translate(' + (W / 2).toFixed(1) + 'px,' + cy.toFixed(1) + 'px)';
+    if (onda) { const c = logoCentro(); radB.style.transform = radR.style.transform = 'translate(' + c.x.toFixed(1) + 'px,' + c.y.toFixed(1) + 'px)'; }
   };
   const correr = (ms, fn) => new Promise(ok => { const t0 = performance.now(); cancelAnimationFrame(raf);
     const paso = t => { const k = Math.min(1, (t - t0) / ms); fn(k); if (k < 1) raf = requestAnimationFrame(paso); else ok(); }; raf = requestAnimationFrame(paso); });
   function empezar() {
     sup = prSup(); W = document.documentElement.clientWidth || innerWidth;
-    // (3.57.13) la página baja menos al arrastrar
-    UMB = Math.max(64, sup + 48); MAX = Math.max(118, sup + 92);
+    // (3.57.27) la página baja solo un poco (unos 40 px) y el logo se convierte en la rueda en su sitio
+    UMB = 36; MAX = 56;
     // (3.57.9) la curva (y la ola) nunca cortan el logo ni los botones de la barra: se mide la curva justo en sus bordes
     const f = x => { const u = Math.max(0, Math.min(1, x / W)); return (1 - u) * (1 - u) + u * u - 1.8 * u * (1 - u); };
     let tope = 70; amp = 0;
@@ -1821,54 +1923,59 @@ function iniciarTirar() {
     requestAnimationFrame(() => { document.documentElement.classList.remove('pTira'); PR.activo = false; if (!document.querySelector('header.top').classList.contains('compacto')) tituloEscribir(true); });   // y al terminar se escriben de nuevo
   }
   // (3.57.12) teletransportación C4: destello con onda de choque en el logo de la barra y en la rueda de arriba
-  const fx = document.createElement('div'); fx.id = 'pFx'; fx.setAttribute('aria-hidden', 'true'); document.documentElement.append(fx);
+  const fx = fxCapa;
   const sinMov = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const destello = (x, y, ida, ms) => {
+  const destello = (x, y, ida, ms, fuerza) => {
     const f = document.createElement('i'), c = document.createElement('b'); f.className = 'pFlash'; c.className = 'pChoque';
     [f, c].forEach(e => { e.style.left = x.toFixed(1) + 'px'; e.style.top = y.toFixed(1) + 'px'; fx.append(e); });
     const o = { duration: ms, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' };
     const a1 = f.animate(ida ? [{ transform: 'scale(.2)', opacity: 0 }, { transform: 'scale(1.1)', opacity: 1, offset: .45 }, { transform: 'scale(.1)', opacity: 0 }]
       : [{ transform: 'scale(.1)', opacity: 0 }, { transform: 'scale(1.4)', opacity: 1, offset: .4 }, { transform: 'scale(2)', opacity: 0 }], o).finished;
+    if (fuerza) { f.style.filter = 'opacity(' + fuerza + ')'; c.style.filter = 'opacity(' + fuerza + ')'; }
     const a2 = c.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(' + (ida ? 6 : 8) + ')', opacity: 0 }], Object.assign({}, o, { duration: ms * 1.4 })).finished;
     return Promise.all([a1, a2]).then(() => { f.remove(); c.remove(); });
   };
   let gen = 0;
+  // (3.57.27, opción T1) el logo estalla en un destello blanco en su sitio y del mismo destello sale la rueda girando;
+  // la onda de choque da paso a las ondas de radar. Al terminar, la rueda se apaga y el logo vuelve con un destello suave.
   async function teleporte(ida, rapido) {
     const g = ++gen, vivo = () => g === gen;   // si llega otro (por ejemplo, al tocar la pantalla), este se detiene
-    const lg = document.querySelector('header.top>.logoV'), q = lg && lg.getBoundingClientRect();
-    const L = q && q.width ? { x: q.left + q.width / 2, y: q.top + q.height / 2 } : null, Rr = { x: W / 2, y: parseFloat(sp.style.top) || sup + 48 };
-    const ms = rapido || sinMov() ? 0 : 300, h = document.documentElement;
+    const lg = document.querySelector('header.top>.logoV'), L = logoCentro();
+    const ms = rapido || sinMov() ? 0 : 320, h = document.documentElement;
     if (ida) {
-      if (ms && L) destello(L.x, L.y, true, ms);
-      h.classList.add('pTele');   // el logo de la barra se va
-      if (ms) await new Promise(ok => setTimeout(ok, ms * .85));
+      const d = ms ? destello(L.x, L.y, false, ms) : null;
+      if (ms) await new Promise(ok => setTimeout(ok, ms * .35));   // en lo más brillante del destello
       if (!vivo()) return;
+      h.classList.add('pTele');   // el logo desaparece en el destello
       PR.tele = true; pintar(PR.r); sp.classList.add('aparece');
-      if (ms) await destello(Rr.x, Rr.y, false, ms + 20); else sp.classList.remove('aparece');
+      if (ms) sp.animate([{ opacity: 0, transform: 'scale(.3)' }, { opacity: 1, transform: 'scale(.74)' }], { duration: ms * .6, easing: 'cubic-bezier(.22,.61,.36,1)' });
+      if (d && ms) await new Promise(ok => setTimeout(ok, ms * .25));
+      sp.classList.remove('aparece');
     } else {
-      // (3.57.13) al volver, sin destellos: la rueda se desvanece y el logo aparece suave en su sitio
-      if (ms) await sp.animate([{ opacity: 1, transform: sp.style.transform }, { opacity: 0, transform: sp.style.transform + ' scale(.6)' }], { duration: 280, easing: 'ease-out' }).finished;
+      if (ms) await sp.animate([{ opacity: 1, transform: 'scale(.74)' }, { opacity: 0, transform: 'scale(.4)' }], { duration: 240, easing: 'ease-out' }).finished;
       sp.classList.remove('aparece'); PR.tele = false; pintar(PR.r);
       h.classList.remove('pTele');   // el logo vuelve a su sitio
-      if (ms && lg) lg.animate([{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 360, easing: 'cubic-bezier(.22,.61,.36,1)' });
+      if (ms) { destello(L.x, L.y, false, 300, .55);
+        if (lg) lg.animate([{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 320, easing: 'cubic-bezier(.22,.61,.36,1)' }); }
     }
   }
   async function soltar() {
-    if (PR.r >= UMB && !V.cargando) {
-      const hold = Math.max(96, sup + 76), r1 = PR.r;
-      await correr(260, k => pintar(r1 + (hold - r1) * eio(k)));
+    if ((PR.r >= UMB || PR.sinBajar) && !V.cargando) {
+      // (3.57.28) desde el botón en el computador la página no baja: solo el destello, la rueda y las ondas
+      const hold = PR.sinBajar ? 0 : 40, r1 = PR.r;
+      if (!PR.sinBajar) await correr(160, k => pintar(r1 + (hold - r1) * eio(k)));
       // (3.57.12, opción C4) el logo destella con una onda de choque y desaparece; arriba otro destello deja la rueda
       // (3.57.4) si se toca la pantalla o se desplaza mientras se actualiza, el efecto se recoge enseguida
       let corta = null; const cortado = new Promise(ok => { corta = ok; }); PR.cortar = corta;
       await Promise.race([teleporte(true), cortado]);
-      cargando = true; capa.classList.add('carga'); rayas.forEach(x => { x.style.opacity = ''; }); pintar(PR.r);
+      cargando = true; capa.classList.add('carga'); fxCapa.classList.add('carga'); rayas.forEach(x => { x.style.opacity = ''; }); pintar(PR.r);
       // el borde ondula como una ola mientras se actualiza
       const tA = performance.now(); let vivo = true;
       void tA;
       // (3.57.13) sin ola en el borde: redibujaba toda la página en cada cuadro y quitaba fluidez
       // ondas de radar desde el centro del logo de la barra, de óvalo a círculo, hasta cubrir toda la página
-      const cx = W / 2, cy = parseFloat(sp.style.top) || (sup + 48);
-      onda = { x: cx, y: cy };   // desde la rueda, arriba al centro
+      const { x: cx, y: cy } = logoCentro();
+      onda = { x: cx, y: cy };   // (3.57.27) desde la rueda, en el sitio del logo
       const D = Math.min(3200, 2 * Math.hypot(Math.max(cx, W - cx), Math.max(cy, innerHeight - cy)) + 40);
       [radR, radB].forEach(x => { x.style.setProperty('--D', D.toFixed(0) + 'px'); x.classList.remove('on', 'saliendo'); });
       pintar(PR.r); ondB.classList.add('on'); void radB.offsetWidth;
@@ -1882,7 +1989,7 @@ function iniciarTirar() {
       setTimeout(() => { [radR, radB].forEach(x => x.classList.remove('on', 'saliendo')); ondB.classList.remove('on'); onda = null; }, rapido ? 300 : 650);
       // al terminar, la rueda destella y el logo vuelve a su sitio con su destello
       await teleporte(false, rapido);
-      cargando = false; capa.classList.remove('carga');
+      cargando = false; capa.classList.remove('carga'); fxCapa.classList.remove('carga');
       await volver(rapido ? 340 : 450);
     } else await volver(360);
   }
@@ -1891,7 +1998,7 @@ function iniciarTirar() {
   document.addEventListener('touchstart', ev => { if (PR.activo) cortar(); }, { passive: true, capture: true });
   // mientras el efecto está puesto la página no se desplaza (se movería la barra con ella)
   document.addEventListener('touchmove', ev => { if (PR.activo && !tira && ev.cancelable) ev.preventDefault(); }, { passive: false });
-  const puede = ev => !PR.activo && !V.cargando && V.datos && window.scrollY <= 0 && ev.touches.length === 1 && !document.querySelector('dialog[open]')
+  const puede = ev => pantallaTactil() && !PR.activo && !V.cargando && V.datos && window.scrollY <= 0 && ev.touches.length === 1 && !document.querySelector('dialog[open]')
     && !ev.target.closest('#mapa,input,select,textarea,[data-sin-tirar]');
   document.addEventListener('touchstart', ev => { y0 = puede(ev) ? ev.touches[0].clientY : null; x0 = y0 == null ? 0 : ev.touches[0].clientX; tira = false; }, { passive: true });
   document.addEventListener('touchmove', ev => {
@@ -1907,27 +2014,11 @@ function iniciarTirar() {
   }, { passive: false });
   const fin = () => { if (y0 != null && tira) { tira = false; soltar(); } y0 = null; };
   document.addEventListener('touchend', fin); document.addEventListener('touchcancel', fin);
-  // (3.57.3) en el computador, también arrastrando con el ratón
-  let ratonMovio = false;
-  document.addEventListener('mousedown', ev => {
-    if (PR.activo) cortar();
-    if (ev.button !== 0 || PR.activo || V.cargando || !V.datos || window.scrollY > 0 || document.querySelector('dialog[open]')
-      || ev.target.closest('#mapa,input,select,textarea,button,a,label,[data-id],[data-sin-tirar]')) return;
-    const y00 = ev.clientY, x00 = ev.clientX; let tr = false; ratonMovio = false;
-    const mover = e => {
-      const dy = e.clientY - y00, dx = e.clientX - x00;
-      if (!tr) { if (dy < 8) { if (dy < -4 || Math.abs(dx) > 10) quitar(); return; } if (Math.abs(dx) > dy) { quitar(); return; } tr = true; ratonMovio = true; empezar(); }
-      e.preventDefault();
-      pintar(res(Math.max(0, dy - 8)));
-    };
-    const soltarR = () => { quitar(); if (tr) soltar(); };
-    const quitar = () => { document.removeEventListener('mousemove', mover); document.removeEventListener('mouseup', soltarR); };
-    document.addEventListener('mousemove', mover); document.addEventListener('mouseup', soltarR);
-  });
-  document.addEventListener('click', ev => { if (ratonMovio) { ratonMovio = false; ev.stopPropagation(); ev.preventDefault(); } }, true);
+  // (3.57.27) en el computador no se arrastra la página con el ratón: se actualiza con el botón o el del navegador
   // (3.57.9) el botón de actualizar, con la página arriba, hace el mismo efecto que bajarla con el dedo
-  PR.auto = async () => {
+  PR.auto = async sinBajar => {
     if (PR.activo || V.cargando || !V.datos) return false;
+    if (sinBajar) { empezar(); PR.sinBajar = true; pintar(0); try { await soltar(); } finally { PR.sinBajar = false; } return true; }
     empezar(); const fin = UMB + 14;
     await correr(360, k => pintar(fin * ease(k)));
     await soltar(); return true;
@@ -1940,7 +2031,8 @@ function enlazar() {
   $('formClave').addEventListener('submit', entrarConClave);
   $('btnAct').onclick = () => {
     const h = document.querySelector('header.top');
-    if (window.scrollY <= 0 && !h.classList.contains('compacto') && !document.documentElement.classList.contains('vMapa') && V.llave && PR.auto) PR.auto().then(si => { if (!si) cargar(true); }); else cargar(true);
+    // (3.57.28) en el computador, con la página arriba: el logo se vuelve la rueda y salen las ondas, sin bajar la página
+    if (window.scrollY <= 0 && !h.classList.contains('compacto') && !document.documentElement.classList.contains('vMapa') && V.llave && PR.auto) PR.auto(!pantallaTactil()).then(si => { if (!si) cargar(true); }); else cargar(true);
   };
   // botones de la ficha (sin onclick en el HTML: la política de seguridad del visor no los permite)
   // (3.45.6) al empezar a tocar un mosaico se adelanta la bajada del archivo
