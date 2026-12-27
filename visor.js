@@ -6,7 +6,7 @@
 // (3.55.3) la página y visor.js deben ser de la misma versión: si el teléfono o el navegador guardó uno viejo (la copia
 // para abrir sin señal), se borra esa copia y se recarga una sola vez. Con versiones mezcladas faltaban el filtro de
 // ubicación y el clic en los grupos del mapa.
-const VERSION_JS = '3.57.28';
+const VERSION_JS = '3.57.29';
 (function () {
   const vi = document.documentElement.dataset.v;
   if (!vi || vi.indexOf('__') >= 0 || VERSION_JS.indexOf('__') >= 0 || vi === VERSION_JS) return;
@@ -2273,7 +2273,12 @@ async function arrancar() {
    hasta volverse círculo y se desvanece, como un radar. Lo fijo se calcula una vez; cada cuadro solo combina. Se
    detiene cuando no se ve (pausa(): true), con la página en segundo plano y con «Reducir movimiento» (cuadro fijo). */
 function logoAnimado(caja, lado, pausa, op) {
-  // (3.57.24) opción O3 elegida: interior blanco con ondas de agua concéntricas (sin deformarse) que nacen claras con una
+  // (3.57.29) opciones L6 + V7 elegidas: afuera, fondo rojo con las ondas blancas que salen del borde externo del óvalo y
+  // se abren hasta el borde del círculo, que tiene un aro blanco fino; adentro, fondo blanco con líneas rojas finas que
+  // nacen como un círculo muy cerca del centro, junto a un ojo rojo pequeño, y se abren hasta el borde interno ya
+  // convertidas en óvalo (crecen a la par en ancho y alto, así que quieto quedan a la misma distancia)
+  op = op || { rojas: 1, n: 3, grosor: .1, ojo: 'punto', r0: .045, puntoR: .6, l6: 1, choqueIn: .4 };
+  // (antes, 3.57.24) opción O3: interior blanco con ondas de agua concéntricas (sin deformarse) que nacen claras con una
   // gota en el ojo y se oscurecen al crecer; cada onda es una ola (frente empinado, espuma en la cresta) con luz desde
   // arriba a la izquierda y reflejos de piscina muy suaves
   op = op || { a: [255, 255, 255], b: [255, 255, 255], linea: [70, 72, 78], sombra: 0, luz: 0, choqueIn: .4, brillo: 0, grosor: .12, degr: 1, agua2: 1, reflejo: 1, gota: 1, caust: .1, cuerpo: 1.7, asim: 1, espuma: 1, vol: 1 };
@@ -2286,35 +2291,53 @@ function logoAnimado(caja, lado, pausa, op) {
   const fr = x => x - Math.floor(x);
   const mix = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
   const C1 = [253, 228, 220], C2 = [247, 164, 143], C3 = [238, 106, 70], C4 = [224, 48, 10], C5 = [184, 35, 10], R1 = [214, 40, 8], R2 = [230, 56, 14];
-  const fondo = y => y > .62 ? mix(C2, C1, ss(.62, .95, y)) : y > .25 ? mix(C3, C2, ss(.25, .62, y)) : y > -.25 ? mix(C4, C3, ss(-.25, .25, y)) : mix(C5, C4, ss(-.85, -.25, y));
+  const fondoL6 = y => mix([196, 34, 8], [238, 82, 44], ss(-.95, .95, y));
+  const fondo = y => op.l6 ? fondoL6(y) : y > .62 ? mix(C2, C1, ss(.62, .95, y)) : y > .25 ? mix(C3, C2, ss(.25, .62, y)) : y > -.25 ? mix(C4, C3, ss(-.25, .25, y)) : mix(C5, C4, ss(-.85, -.25, y));
   const campo = (x, y) => { x = Math.abs(x); y = Math.abs(y); if (x * x + y * y >= 1) return 1;
     let lo = 0, hi = 1; for (let k = 0; k < 14; k++) { const t = (lo + hi) / 2, a = AO + (1 - AO) * t, b = BO + (1 - BO) * t; if ((x / a) ** 2 + (y / b) ** 2 > 1) lo = t; else hi = t; } return (lo + hi) / 2; };
-  const n = S * S, px = 2 / S, Z = new Uint8Array(n), F = new Float32Array(n), DF = new Float32Array(n), BASE = new Float32Array(n * 3), AL = new Uint8Array(n), BI_ = new Float32Array(n), BO_ = new Float32Array(n), YY = new Float32Array(n), TH = new Float32Array(n), EI = new Float32Array(n), XX = new Float32Array(n);
+  const R0 = op.r0 || .07, aF = f => R0 + f * (AI - R0), bF = f => R0 + f * (BI - R0);
+  const famF = (x, y) => { x = Math.abs(x); y = Math.abs(y); if (x * x + y * y <= R0 * R0) return Math.sqrt(x * x + y * y) / R0 - 1;
+    let lo = 0, hi = 1.2; for (let k = 0; k < 18; k++) { const t = (lo + hi) / 2; if ((x / aF(t)) ** 2 + (y / bF(t)) ** 2 > 1) lo = t; else hi = t; } return (lo + hi) / 2; };
+  const FI = new Float32Array(S * S), DFI = new Float32Array(S * S);
+  const n = S * S, px = 2 / S, Z = new Uint8Array(n), F = new Float32Array(n), DF = new Float32Array(n), BASE = new Float32Array(n * 3), AL = new Uint8Array(n), ARO = new Float32Array(n), BI_ = new Float32Array(n), BO_ = new Float32Array(n), YY = new Float32Array(n), TH = new Float32Array(n), EI = new Float32Array(n), XX = new Float32Array(n);
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
     const k = j * S + i, x = (i + .5) / S * 2 - 1, y = -((j + .5) / S * 2 - 1), r = Math.sqrt(x * x + y * y);
     if (r > 1) continue; AL[k] = Math.round(255 * ss(1, .97, r)); YY[k] = y;
+    if (op.l6) ARO[k] = ss(.95 - px, .95 + px, r);   // aro blanco fino en el borde del círculo
     const ei = Math.sqrt((x / AI) ** 2 + (y / BI) ** 2), eo = Math.sqrt((x / AO) ** 2 + (y / BO) ** 2);
     const gi = Math.hypot(x / (AI * AI), y / (BI * BI)) / Math.max(ei, 1e-6), go = Math.hypot(x / (AO * AO), y / (BO * BO)) / Math.max(eo, 1e-6);
     const di = (ei - 1) / gi, dO = (eo - 1) / go; BI_[k] = di; BO_[k] = dO;   // distancia (en pantalla) a cada borde
     let col;
     if (eo >= .999) { Z[k] = 0; col = fondo(y); const f = campo(x, y); F[k] = f; DF[k] = Math.max(Math.abs(campo(x + px, y) - f), Math.abs(campo(x, y + px) - f)) + 1e-5; }
     else if (ei >= 1) { Z[k] = 1; col = mix(R1, R2, ss(.25, -.3, y)); }
-    else { Z[k] = 2; TH[k] = Math.atan2(y / BI, x / AI); EI[k] = ei; XX[k] = x; F[k] = Math.log(Math.max(ei, 1e-4)) / LN16; DF[k] = px / Math.max(ei * Math.min(AI, BI), 1e-4) / LN16; col = [0, 0, 0]; }
+    else { Z[k] = 2; if (op.rojas) { const f = famF(x, y); FI[k] = f; DFI[k] = Math.max(Math.abs(famF(x + px, y) - f), Math.abs(famF(x, y + px) - f)) + 1e-5; } TH[k] = Math.atan2(y / BI, x / AI); EI[k] = ei; XX[k] = x; F[k] = Math.log(Math.max(ei, 1e-4)) / LN16; DF[k] = px / Math.max(ei * Math.min(AI, BI), 1e-4) / LN16; col = [0, 0, 0]; }
     const b = Math.max(1 - ss(.007, .007 + px * 1.1, Math.abs(di)), 1 - ss(.009, .009 + px * 1.1, Math.abs(dO)));
     col = mix(col, [255, 255, 255], b);
     BASE[k * 3] = col[0]; BASE[k * 3 + 1] = col[1]; BASE[k * 3 + 2] = col[2];
   }
   const img = ctx.createImageData(S, S), D = img.data;
-  const dibujar = t => {
-    const P = (t + (op && op.ritmo ? op.ritmo * Math.sin(t / PER * 6.2832) * PER / 6.2832 : 0)) / PER, ch = Math.exp(-fr(P - .5) * 7), pu = .5 + .5 * Math.sin(t * 2.4);
+  const L0 = f => ss(0, .3, f) * (1 - ss(.8, 1, f));
+  const dibujar = (t, fijo) => {
+    const P = (t + (op && op.ritmo ? op.ritmo * Math.sin(t / PER * 6.2832) * PER / 6.2832 : 0)) / PER, ch = fijo ? 0 : Math.exp(-fr(P - .5) * 7), pu = .5 + .5 * Math.sin(t * 2.4);
     for (let k = 0; k < n; k++) { const q = k * 4; if (!AL[k]) { D[q + 3] = 0; continue; }
       let r = BASE[k * 3], g = BASE[k * 3 + 1], b = BASE[k * 3 + 2];
       if (Z[k] === 0) {   // afuera: rojo y blanco
         const f = F[k], wr = f * NOUT - P, w = wr - Math.floor(wr), du = DF[k] * NOUT, cov = Math.min(1, Math.max(0, (G - Math.abs(w - .5)) / du + .5)), res = ss(.6, .25, du);
-        const L = (cov * res + Math.min(1, 2 * G) * (1 - res)) * ss(0, .04, f) * (1 - ss(.7, 1, f)), dd = w - .5;
+        const L = (cov * res + Math.min(1, 2 * G) * (1 - res)) * ss(0, .04, f) * (op.l6 ? 1 - ss(.9, 1, f) * .5 : 1 - ss(.7, 1, f)), dd = w - .5;
         const es = dd < 0 && dd > -.5 ? Math.pow(1 + dd / .5, 3) * .35 * (1 - f) * res : 0;
         r += (255 - r) * es; g += (236 - g) * es; b += (220 - b) * es;
         r += (255 - r) * L; g += (255 - g) * L; b += (255 - b) * L;
+      } else if (Z[k] === 2 && op.rojas) {   // adentro: líneas rojas que nacen como círculo en el ojo y llegan al borde interno siendo óvalo
+        const f = FI[k], N = op.n || 3, Pi = fijo ? .5 : P, wr = f * N - Pi, w = wr - Math.floor(wr), du = DFI[k] * N, gr = (op.grosor || .1) * (op.engrosa ? .5 + f : 1);
+        let L = f < 0 ? 0 : Math.min(1, Math.max(0, (gr - Math.abs(w - .5)) / du + .5)) * (fijo ? 1 : ss(0, .12, f) * (1 - ss(.94, 1, f) * .5));
+        r = 255; g = 255; b = 255;
+        if (op.halo && !fijo) { const hz = Math.exp(-Math.pow((w - .5) / .18, 2)) * .12 * L0(f); r -= hz * 20; g -= hz * 120; b -= hz * 150; }
+        const pr = op.puntoR || .55, ojo = op.ojo === 'punto' ? 1 - ss(pr - 1 - px / R0, pr - 1 + px / R0, f) : op.ojo === 'aro' ? Math.min(1, Math.max(0, (gr * 1.2 - Math.abs(f)) / (DFI[k] * N) + .5)) : 0;
+        L = Math.max(L, ojo, op.ojo === 'aro' && fijo ? 0 : 0);
+        if (op.ojoBrillo && f < .25) { const gb = Math.exp(-Math.pow((f + 1) / .9, 2)) * op.ojoBrillo * (fijo ? .8 : .7 + .3 * Math.sin(t * 2.4)); r -= gb * 30; g -= gb * 170; b -= gb * 200; }
+        const lc = op.colorF ? [238 - 44 * f, 82 - 48 * f, 40 - 32 * f] : [224, 48, 10];
+        r += (lc[0] - r) * L; g += (lc[1] - g) * L; b += (lc[2] - b) * L;
+        const bb = 1 - ss(.007, .007 + px * 1.1, Math.abs(BI_[k])); r += (255 - r) * bb; g += (255 - g) * bb; b += (255 - b) * bb;
       } else if (Z[k] === 2) {   // adentro: grises y blancos, zoom infinito
         let z = F[k];
         if (op.liq) { const ei0 = EI[k], th = TH[k], x0 = XX[k], y0 = YY[k];
@@ -2354,16 +2377,17 @@ function logoAnimado(caja, lado, pausa, op) {
       // el choque: los bordes del óvalo se encienden cuando llega el anillo
       const gl = Math.min(1, Math.exp(-Math.pow(BI_[k] / .03, 2)) * ch * op.choqueIn + Math.exp(-Math.pow(BO_[k] / .03, 2)) * ch * .5);
       r += (255 - r) * gl; g += (236 - g) * gl; b += (215 - b) * gl;
+      if (ARO[k]) { r += (255 - r) * ARO[k]; g += (255 - g) * ARO[k]; b += (255 - b) * ARO[k]; }
       D[q] = r; D[q + 1] = g; D[q + 2] = b; D[q + 3] = AL[k]; }
     ctx.putImageData(img, 0, 0); };
   caja.classList.add('ondas'); caja.appendChild(cv);
   const quieto = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   let t = 0, ult = 0;
-  dibujar(1.04);
-  if (quieto) return;
+  dibujar(1.04, true);
+  if (quieto || op.fijo) return;
   const paso = now => { requestAnimationFrame(paso);
     if (document.hidden || (pausa && pausa())) { ult = now; return; }
-    const dt = now - ult; if (dt < 32) return; t += Math.min(.1, dt / 1000); ult = now; dibujar(t + 1.04); };
+    const dt = now - ult; if (dt < 32) return; t += Math.min(.1, dt / 1000); ult = now; dibujar(t + 1.04, false); };
   requestAnimationFrame(paso);
 }
 /*LOGO-ANIM-FIN*/
