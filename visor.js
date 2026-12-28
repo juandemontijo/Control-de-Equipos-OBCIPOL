@@ -6,7 +6,7 @@
 // (3.55.3) la página y visor.js deben ser de la misma versión: si el teléfono o el navegador guardó uno viejo (la copia
 // para abrir sin señal), se borra esa copia y se recarga una sola vez. Con versiones mezcladas faltaban el filtro de
 // ubicación y el clic en los grupos del mapa.
-const VERSION_JS = '3.57.29';
+const VERSION_JS = '3.57.30';
 (function () {
   const vi = document.documentElement.dataset.v;
   if (!vi || vi.indexOf('__') >= 0 || VERSION_JS.indexOf('__') >= 0 || vi === VERSION_JS) return;
@@ -230,8 +230,24 @@ async function aterrizar(modo) {
   const ir = (el, t) => {
     const a = el.getBoundingClientRect(), b = t.getBoundingClientRect();
     const dx = (b.left + b.width / 2) - (a.left + a.width / 2), dy = (b.top + b.height / 2) - (a.top + a.height / 2), s = b.width / (el.offsetWidth || a.width);   // ancho sin la escala del «recoge»
-    return el.animate([{ transform: getComputedStyle(el).transform === 'none' ? 'none' : getComputedStyle(el).transform }, { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + s + ')' }],
+    const t0 = getComputedStyle(el).transform === 'none' ? 'none' : getComputedStyle(el).transform;
+    const an = el.animate([{ transform: t0 }, { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + s + ')' }],
       { duration: 750, easing: 'cubic-bezier(.6,0,.25,1)', fill: 'forwards' });
+    // (3.57.30) en el iPhone, la primera vez que se abre la aplicación, el margen de arriba (debajo de la isla) llega
+    // tarde y la página baja unos píxeles cuando el logo ya va volando: el logo llegaba más arriba, encima de la barra,
+    // y luego saltaba a su sitio. Ahora el destino se vuelve a medir en cada cuadro y el vuelo lo sigue.
+    let ux = (b.left + b.width / 2) - dx, uy = (b.top + b.height / 2) - dy, ult = b.top + ',' + b.left + ',' + b.width;
+    const seguir = () => {
+      if (an.playState === 'finished' || an.playState === 'idle') return;
+      const q = t.getBoundingClientRect(), k = q.top + ',' + q.left + ',' + q.width;
+      if (k !== ult && q.width) {
+        ult = k; const nx = (q.left + q.width / 2) - ux, ny = (q.top + q.height / 2) - uy, ns = q.width / (el.offsetWidth || a.width);
+        try { an.effect.setKeyframes([{ transform: t0 }, { transform: 'translate(' + nx + 'px,' + ny + 'px) scale(' + ns + ')' }]); } catch (e) { /* navegador viejo */ }
+      }
+      requestAnimationFrame(seguir);
+    };
+    requestAnimationFrame(seguir);
+    return an;
   };
   // (3.57.28) en el iPhone, la primera vez que se abre, la animación podía quedarse detenida (la página aún no estaba
   // a la vista) y el logo quedaba encima de la barra: se espera a que la página se vea y a que el logo y el lema
